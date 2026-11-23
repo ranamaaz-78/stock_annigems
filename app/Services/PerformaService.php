@@ -305,7 +305,11 @@ class PerformaService
             }
 
             if ($item->line_type === LineType::JEWELLERY_ITEM && $item->jewelleryItem) {
-                $lines[] = array_merge($this->lookupService->jewelleryPayload($item->jewelleryItem), [
+                $payload = $this->lookupService->jewelleryPayload($item->jewelleryItem);
+                if ($payload['pricing_mode'] === 'fixed' && (float) $item->unit_price > 0) {
+                    $payload['fixed_price'] = number_format((float) $item->unit_price, 2, '.', '');
+                }
+                $lines[] = array_merge($payload, [
                     'gold_rate_applied' => (string) ($this->goldRateRepository->currentRateMap()[$item->jewelleryItem->purity_id] ?? '0.00'),
                 ]);
             } elseif ($item->stone) {
@@ -522,6 +526,24 @@ class PerformaService
 
         if ($item->line_type === LineType::JEWELLERY_ITEM && $item->jewelleryItem) {
             $live = $this->lookupService->jewelleryPayload($item->jewelleryItem);
+
+            if ($live['pricing_mode'] === 'fixed') {
+                return array_merge($base, [
+                    'jewellery_item_id' => $live['jewellery_item_id'],
+                    'purity_id_snapshot' => $live['purity_id_snapshot'],
+                    'gross_weight_snapshot' => $live['gross_weight_snapshot'],
+                    'net_weight_snapshot' => $live['net_weight_snapshot'],
+                    'metal_snapshot' => $live['metal_snapshot'] ?? $item->metal_snapshot,
+                    'purity_snapshot' => $live['purity_snapshot'] ?? $item->purity_snapshot,
+                    'category_snapshot' => $live['category_snapshot'] ?? $item->category_snapshot,
+                    'pricing_mode' => 'fixed',
+                    'fixed_price' => (float) $item->unit_price > 0 ? number_format((float) $item->unit_price, 2, '.', '') : $live['fixed_price'],
+                    'gold_rate_applied' => '',
+                    'making_charge_type' => MakingChargeType::NONE->value,
+                    'making_charge_value' => '',
+                    'stones' => $live['stones'],
+                ]);
+            }
 
             // Start from what the piece was worth when it was issued: today's gold
             // rate and the stones as priced, with whatever is left of that value

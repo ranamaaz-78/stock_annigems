@@ -274,7 +274,13 @@ export function bindPerformaSettle() {
             const isJewellery = line.line_type === 'jewellery_item';
             const left = remaining(line);
 
-            const jewelleryFields = `
+            const includeField = `${field('Include', `<label class="form-check">
+                    <input type="checkbox" data-select="${index}" ${line.selected ? 'checked' : ''}>
+                    ${t('Settle this piece')}
+                </label>`)}`;
+            const jewelleryFields = line.pricing_mode === 'fixed'
+                ? includeField + field('Selling price (fixed)', `<input type="number" step="0.01" min="0" class="input-field" readonly value="${escapeHtml(amountOrEmpty(line.fixed_price))}" placeholder="0.00" />`)
+                : `
                 ${field('Include', `<label class="form-check">
                     <input type="checkbox" data-select="${index}" ${line.selected ? 'checked' : ''}>
                     ${t('Settle this piece')}
@@ -292,7 +298,7 @@ export function bindPerformaSettle() {
                 ${field(line.weighed ? t('Price / g') : t('Price / pc'), `<input type="number" min="0" step="0.01" class="input-field" data-field="price_per_piece" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.price_per_piece))}" placeholder="0.00" />`)}
                 ${field('Remaining', `<span class="font-data-mono">${left}</span>`)}`;
 
-            const stonesHtml = isJewellery && line.stones?.length
+            const stonesHtml = isJewellery && line.pricing_mode !== 'fixed' && line.stones?.length
                 ? `<div class="sale-line__stones">
                     ${line.stones.map((stone, stoneIndex) => `
                         <div class="sale-line__stone">

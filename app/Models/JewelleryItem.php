@@ -47,9 +47,23 @@ class JewelleryItem extends Model
         'stone_weight_carat',
         'stone_weight_grams',
         'net_weight',
+        'pricing_mode',
+        'fixed_price',
         'description',
         'status',
     ];
+
+    public const PRICING_CALCULATED = 'calculated';
+
+    public const PRICING_FIXED = 'fixed';
+
+    /**
+     * Whether the selling price is typed on the piece instead of worked out.
+     */
+    public function isFixedPrice(): bool
+    {
+        return $this->pricing_mode === self::PRICING_FIXED;
+    }
 
     /**
      * @return array<string, string>
@@ -61,6 +75,7 @@ class JewelleryItem extends Model
             'stone_weight_carat' => 'decimal:3',
             'stone_weight_grams' => 'decimal:3',
             'net_weight' => 'decimal:3',
+            'fixed_price' => 'decimal:2',
             'status' => JewelleryItemStatus::class,
         ];
     }

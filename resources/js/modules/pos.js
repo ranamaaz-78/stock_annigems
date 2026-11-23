@@ -565,13 +565,16 @@ export function bindPos() {
 
             // Rate is per unit (qty × rate = amount). Jewellery qty is always 1,
             // so the rate is the gold + set-stone total for that piece.
-            const rateValue = isJewellery
+            const isFixed = isJewellery && line.pricing_mode === 'fixed';
+            const rateValue = isFixed
+                ? Number(line.fixed_price) || 0
+                : isJewellery
                 ? Math.round(((Number(line.gold_value) || 0) + (Number(line.stone_value) || 0)) * 100) / 100
                 : Number(line.price_per_piece) || 0;
 
             // Set stones: one tidy row each, name and detail on the left and the
             // price per piece to type on the right, under a single heading.
-            const stoneRows = isJewellery
+            const stoneRows = isJewellery && !isFixed
                 ? (line.stones || []).map((stone, stoneIndex) => {
                     const name = stone.stone_name_snapshot || stone.stone_type_snapshot || t('Stone');
                     const detail = [
@@ -596,7 +599,7 @@ export function bindPos() {
             const goldRate = Number(line.gold_rate_applied) || 0;
             const goldValue = Number(line.gold_value) || 0;
             const metalName = [line.purity_snapshot, line.metal_snapshot].filter(Boolean).join(' ') || t('Metal');
-            const metalRow = isJewellery
+            const metalRow = isJewellery && !isFixed
                 ? `<div class="pos-stone__head"><span>${t('Metal')}</span><span>${t('Value')}</span></div>
                     <div class="pos-stone">
                         <span class="pos-stone__name">${escapeHtml(metalName)}<small>${goldRate > 0
@@ -606,11 +609,11 @@ export function bindPos() {
                     </div>`
                 : '';
 
-            const stonesHtml = isJewellery
+            const stonesHtml = isJewellery && !isFixed
                 ? `${metalRow}${stoneRows ? `<div class="pos-stone__head"><span>${t('Set stones')}</span><span>${t('Price / pc')}</span></div>${stoneRows}` : ''}`
                 : '';
 
-            const makingCell = isJewellery
+            const makingCell = isJewellery && !isFixed
                 ? cellInput({
                     value: amountOrEmpty(line.making_charges),
                     extra: `data-making data-line="${index}"`,
@@ -619,7 +622,7 @@ export function bindPos() {
                 : '<span class="pos-line__weight">—</span>';
 
             const meta = isJewellery
-                ? [line.purity_snapshot, line.metal_snapshot, 'Jewellery'].filter(Boolean).join(' · ')
+                ? [line.purity_snapshot, line.metal_snapshot, isFixed ? t('Fixed price') : 'Jewellery'].filter(Boolean).join(' · ')
                 : [line.category_snapshot, t('Loose stone')].filter(Boolean).join(' · ');
 
             return `<div class="pos-line" data-line-index="${index}">
@@ -708,6 +711,8 @@ export function bindPos() {
 
                 if (line.line_type === 'loose_stone') {
                     line.price_per_piece = amount;
+                } else if (line.pricing_mode === 'fixed') {
+                    line.fixed_price = amount;
                 } else {
                     const stoneTotal = (line.stones || []).reduce(
                         (sum, stone) => sum + (Number(stone.total_price) || 0),
@@ -1097,6 +1102,8 @@ export function bindPos() {
             jewellery_item_id: Number.isFinite(Number(line.jewellery_item_id)) ? Number(line.jewellery_item_id) : null,
             jewellery_item_uuid: line.jewellery_item_uuid || null,
             quantity: line.quantity,
+            pricing_mode: line.pricing_mode,
+            fixed_price: line.fixed_price,
             gold_rate_applied: line.gold_rate_applied,
             making_charge_type: line.making_charge_type,
             making_charge_value: line.making_charge_value,

@@ -361,6 +361,64 @@ class JewelleryManagementTest extends TestCase
     }
 
     /**
+     * A fixed-price piece stores the typed selling price; a calculated one stores none.
+     */
+    public function test_fixed_price_mode_stores_the_selling_price(): void
+    {
+        [$branch, $admin, $category, $metalId, $purityId] = $this->branchContext();
+
+        $this->actingAs($admin)
+            ->post(route('branch.jewellery-items.store'), $this->itemPayload($category, $metalId, $purityId, [
+                'name' => 'Fixed ring', 'pricing_mode' => 'fixed', 'fixed_price' => '1250.50',
+            ]))->assertRedirect();
+        $this->actingAs($admin)
+            ->post(route('branch.jewellery-items.store'), $this->itemPayload($category, $metalId, $purityId, [
+                'name' => 'Calc ring', 'pricing_mode' => 'calculated', 'fixed_price' => '999',
+            ]))->assertRedirect();
+
+        $fixed = JewelleryItem::query()->where('name', 'Fixed ring')->firstOrFail();
+        $this->assertSame('fixed', $fixed->pricing_mode);
+        $this->assertSame('1250.50', (string) $fixed->fixed_price);
+
+        $calc = JewelleryItem::query()->where('name', 'Calc ring')->firstOrFail();
+        $this->assertSame('calculated', $calc->pricing_mode);
+        $this->assertNull($calc->fixed_price);
+    }
+
+    public function test_fixed_price_is_required_in_fixed_mode(): void
+    {
+        [$branch, $admin, $category, $metalId, $purityId] = $this->branchContext();
+
+        $this->actingAs($admin)
+            ->postJson(route('branch.jewellery-items.store'), $this->itemPayload($category, $metalId, $purityId, [
+                'pricing_mode' => 'fixed',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('fixed_price');
+    }
+
+    /**
+     * A fixed line is the typed price only; a calculated line is metal + making + stones.
+     */
+    public function test_pricing_service_fixed_and_calculated_lines(): void
+    {
+        $pricing = app(\App\Services\PricingCalculationService::class);
+        $base = [
+            'line_type' => 'jewellery_item', 'net_weight_snapshot' => '10.000',
+            'gold_rate_applied' => '50', 'making_charge_type' => 'fixed', 'making_charge_value' => '100',
+        ];
+        $stones = [['quantity' => 2, 'price_per_piece' => '25']];
+
+        $calculated = $pricing->calculateLine($base + ['pricing_mode' => 'calculated'], $stones);
+        $this->assertSame('650.00', $calculated['line_total']); // 500 + 100 + 50
+
+        $fixed = $pricing->calculateLine($base + ['pricing_mode' => 'fixed', 'fixed_price' => '800'], $stones);
+        $this->assertSame('800.00', $fixed['line_total']);
+        $this->assertSame('0.00', $fixed['gold_value']);
+        $this->assertSame('0.00', $fixed['stone_value']);
+    }
+
+    /**
      * sold and transferred cannot be set from this module.
      */
     public function test_sold_and_transferred_are_rejected(): void

@@ -40,6 +40,24 @@ export function calculateLine(line, stones = []) {
         };
     }
 
+    // Fixed price: the typed selling price is the whole line.
+    if (line.pricing_mode === 'fixed') {
+        const fixedPrice = money(line.fixed_price ?? 0);
+
+        return {
+            ...line,
+            gold_rate_applied: '0.00',
+            gold_value: '0.00',
+            making_charge_type: 'none',
+            making_charge_value: '0.00',
+            making_charges: '0.00',
+            stone_value: '0.00',
+            fixed_price: fixedPrice.toFixed(2),
+            line_total: fixedPrice.toFixed(2),
+            stones: stones.map((stone) => ({ ...stone, price_per_piece: '0.00', total_price: '0.00' })),
+        };
+    }
+
     const netWeight = parseFloat(line.net_weight_snapshot) || 0;
     const goldRate = money(line.gold_rate_applied ?? 0);
     const goldValue = money(netWeight * goldRate);

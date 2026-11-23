@@ -66,6 +66,7 @@
             <div><dt class="form-label">{{ __('Gross weight') }}</dt><dd class="font-data-mono">{{ $item->gross_weight }} g</dd></div>
             <div><dt class="form-label">{{ __('Stone weight') }}</dt><dd class="font-data-mono">{{ $item->stone_weight_carat }} ct / {{ $item->stone_weight_grams }} g</dd></div>
             <div><dt class="form-label">{{ __('Metal weight') }}</dt><dd class="font-data-mono">{{ $item->net_weight }} g</dd></div>
+            <div><dt class="form-label">{{ __('Pricing') }}</dt><dd>@if($item->isFixedPrice()){{ __('Fixed price') }}: <span class="font-data-mono">{{ setting_amount($item->fixed_price) }}</span>@else{{ __('Calculated') }}@endif</dd></div>
             <div><dt class="form-label">{{ __('Status') }}</dt><dd>{{ $item->status->label() }}</dd></div>
         </dl>
         @if($item->description)

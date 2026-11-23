@@ -10,6 +10,7 @@ return [
     ' (sheet said :sheet_total)' => ' (la hoja decía :sheet_total)',
     '1 per label' => '1 por etiqueta',
     '1 piece' => '1 pieza',
+    'Fixed price' => 'Precio fijo',
     ':carat ct x :rate = :piecePrice per piece, x :pieces pcs = :total' => ':carat ct x :rate = :piecePrice por pieza, x :pieces uds. = :total',
     ':closed The rows were inserted; see Import History.' => ':closed Las filas se insertaron; vea el Historial de importaciones.',
     ':code has no remaining stock on this ticket.' => ':code no tiene existencias restantes para este ticket.',

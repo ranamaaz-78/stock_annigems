@@ -141,6 +141,10 @@ class PosDocumentLoader
                     return $stone;
                 }, $payload['stones']);
 
+                if ($payload['pricing_mode'] === 'fixed') {
+                    $payload['fixed_price'] = number_format((float) $item->line_total, 2, '.', '');
+                }
+
                 $lines[] = array_merge($payload, [
                     'gold_rate_applied' => (string) $item->gold_rate_applied,
                     'making_charge_type' => $item->making_charge_type->value,

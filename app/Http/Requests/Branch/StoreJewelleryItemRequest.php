@@ -59,6 +59,9 @@ class StoreJewelleryItemRequest extends FormRequest
             // Gross weight is not typed: the server works it out as metal + stone grams.
             'metal_weight' => ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:'.$grossMax],
             'status' => ['required', Rule::in(JewelleryItemStatus::usableValues())],
+            // fixed: the typed price is the selling price. calculated: priced at sale time.
+            'pricing_mode' => ['nullable', Rule::in([JewelleryItem::PRICING_FIXED, JewelleryItem::PRICING_CALCULATED])],
+            'fixed_price' => ['exclude_unless:pricing_mode,'.JewelleryItem::PRICING_FIXED, 'required', 'numeric', 'gt:0', 'decimal:0,2', 'max:99999999'],
             'description' => ['nullable', 'string', 'max:2000'],
             'stones' => ['nullable', 'array'],
             'stones.*.uuid' => ['required', 'uuid'],
@@ -96,6 +99,10 @@ class StoreJewelleryItemRequest extends FormRequest
             'metal_weight.gt' => __('Metal weight must be greater than zero.'),
             'metal_weight.max' => __('Metal weight is unusually high. Check for a typing error.'),
             'metal_weight.decimal' => __('Metal weight allows at most three decimal places.'),
+            'pricing_mode.required' => __('Choose how this piece is priced.'),
+            'fixed_price.required' => __('Enter the selling price.'),
+            'fixed_price.gt' => __('The selling price must be greater than zero.'),
+            'fixed_price.decimal' => __('The selling price allows at most two decimal places.'),
             'status.in' => __('That status cannot be set from jewellery management.'),
             'stones.*.quantity.min' => __('Stone quantity must be at least 1.'),
             'stones.*.quantity.required_without' => __('Enter the pieces or grams used for each stone.'),

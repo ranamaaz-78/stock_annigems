@@ -99,6 +99,7 @@ class JewelleryItemService
                 'stone_weight_carat' => $emptyWeights['stone_weight_carat'],
                 'stone_weight_grams' => $emptyWeights['stone_weight_grams'],
                 'net_weight' => $this->formatMetalWeight($data['metal_weight']),
+                ...$this->pricingFields($data),
                 'description' => $data['description'] ?? null,
                 'status' => $data['status'],
             ]);
@@ -137,6 +138,7 @@ class JewelleryItemService
                 'purity_id' => $data['purity_id'],
                 // Gross is re-derived (metal + stone grams) by the stone sync below.
                 'net_weight' => $this->formatMetalWeight($data['metal_weight']),
+                ...$this->pricingFields($data),
                 'description' => $data['description'] ?? null,
                 'status' => $data['status'],
             ]);
@@ -540,6 +542,23 @@ class JewelleryItemService
     }
 
     /**
+     * Pricing mode and the typed selling price. A calculated piece keeps no
+     * fixed price, so switching a piece back to calculated clears it.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{pricing_mode: string, fixed_price: ?string}
+     */
+    private function pricingFields(array $data): array
+    {
+        $fixed = ($data['pricing_mode'] ?? JewelleryItem::PRICING_CALCULATED) === JewelleryItem::PRICING_FIXED;
+
+        return [
+            'pricing_mode' => $fixed ? JewelleryItem::PRICING_FIXED : JewelleryItem::PRICING_CALCULATED,
+            'fixed_price' => $fixed ? number_format((float) $data['fixed_price'], 2, '.', '') : null,
+        ];
+    }
+
+    /**
      * Persist typed metal grams as the sale/net weight (3 decimal places).
      */
     private function formatMetalWeight(mixed $value): string
@@ -553,7 +572,7 @@ class JewelleryItemService
     private function auditPayload(JewelleryItem $item): array
     {
         return $item->only([
-            'item_code', 'name', 'status', 'gross_weight', 'net_weight',
+            'item_code', 'name', 'status', 'gross_weight', 'net_weight', 'pricing_mode', 'fixed_price',
             'category_id', 'metal_type_id', 'purity_id',
         ]);
     }

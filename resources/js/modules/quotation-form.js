@@ -308,7 +308,7 @@ export function bindQuotationForm() {
             const isJewellery = line.line_type === 'jewellery_item';
             const thumbIcon = isJewellery ? 'diamond' : 'package_2';
 
-            const stonesHtml = isJewellery && line.stones?.length
+            const stonesHtml = isJewellery && line.pricing_mode !== 'fixed' && line.stones?.length
                 ? `<div class="sale-line__stones">
                     ${line.stones.map((stone, stoneIndex) => `
                         <div class="sale-line__stone">
@@ -319,7 +319,9 @@ export function bindQuotationForm() {
                    </div>`
                 : '';
 
-            const jewelleryFields = `
+            const jewelleryFields = line.pricing_mode === 'fixed'
+                ? field('Selling price (fixed)', `<input type="number" step="0.01" min="0" class="input-field" data-field="fixed_price" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.fixed_price))}" placeholder="0.00" />`)
+                : `
                 ${field('Gold rate / g', `<input type="number" step="0.01" min="0" class="input-field" data-field="gold_rate_applied" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.gold_rate_applied))}" placeholder="0.00" />`)}
                 ${field('Making type', `<select class="input-field" data-field="making_charge_type" data-line="${index}">
                     <option value="none" ${line.making_charge_type === 'none' ? 'selected' : ''}>${t('None')}</option>
@@ -495,6 +497,8 @@ export function bindQuotationForm() {
             jewellery_item_id: Number.isFinite(Number(line.jewellery_item_id)) ? Number(line.jewellery_item_id) : null,
             jewellery_item_uuid: line.jewellery_item_uuid || null,
             quantity: line.quantity,
+            pricing_mode: line.pricing_mode,
+            fixed_price: line.fixed_price,
             gold_rate_applied: line.gold_rate_applied,
             making_charge_type: line.making_charge_type,
             making_charge_value: line.making_charge_value,

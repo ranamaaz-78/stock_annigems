@@ -52,6 +52,28 @@ class PricingCalculationService
             ]);
         }
 
+        // Fixed price: the typed selling price is the whole line. No gold rate,
+        // making charge or stone price is added on top of it.
+        if (($line['pricing_mode'] ?? null) === 'fixed') {
+            $fixedPrice = $this->money($line['fixed_price'] ?? 0);
+            $zeroStones = array_map(fn (array $stone): array => array_merge($stone, [
+                'price_per_piece' => '0.00',
+                'total_price' => '0.00',
+            ]), $stones);
+
+            return array_merge($line, [
+                'gold_rate_applied' => '0.00',
+                'gold_value' => '0.00',
+                'making_charge_type' => MakingChargeType::NONE->value,
+                'making_charge_value' => '0.00',
+                'making_charges' => '0.00',
+                'stone_value' => '0.00',
+                'fixed_price' => $this->formatMoney($fixedPrice),
+                'line_total' => $this->formatMoney($fixedPrice),
+                'stones' => $zeroStones,
+            ]);
+        }
+
         $netWeight = (float) ($line['net_weight_snapshot'] ?? 0);
         $goldRate = $this->money($line['gold_rate_applied'] ?? 0);
         $goldValue = round($netWeight * $goldRate, 2);

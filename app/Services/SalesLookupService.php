@@ -341,6 +341,9 @@ class SalesLookupService
             'gross_weight_snapshot' => (string) $item->gross_weight,
             'net_weight_snapshot' => (string) $item->net_weight,
             'quantity' => 1,
+            // fixed: the piece's own selling price is the line price.
+            'pricing_mode' => $item->isFixedPrice() ? 'fixed' : 'calculated',
+            'fixed_price' => $item->isFixedPrice() ? number_format((float) $item->fixed_price, 2, '.', '') : '0.00',
             'gold_rate_applied' => '0.00',
             'making_charge_type' => 'none',
             'making_charge_value' => '0.00',
@@ -436,6 +439,16 @@ class SalesLookupService
             }
 
             $base = $this->jewelleryPayload($item);
+
+            // A fixed-price piece sells at its price (a price typed on the ticket wins);
+            // gold rate, making and stones play no part.
+            if ($item->isFixedPrice()) {
+                $hydrated[] = array_merge($base, [
+                    'fixed_price' => $line['fixed_price'] ?? $base['fixed_price'],
+                ]);
+
+                continue;
+            }
 
             $hydrated[] = array_merge($base, [
                 'gold_rate_applied' => $line['gold_rate_applied'] ?? '0.00',

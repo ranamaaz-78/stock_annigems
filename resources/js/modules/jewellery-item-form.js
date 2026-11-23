@@ -69,6 +69,19 @@ export function bindJewelleryItemForm() {
 
     const showCost = root.dataset.showCost === '1';
 
+    // Fixed price shows the selling-price box; calculated hides it.
+    const fixedWrap = root.querySelector('[data-pricing-fixed]');
+    const fixedInput = root.querySelector('[data-fixed-price]');
+    const calcHelp = root.querySelector('[data-pricing-help-calculated]');
+    const syncPricingMode = () => {
+        const fixed = root.querySelector('[data-pricing-mode]:checked')?.value === 'fixed';
+        if (fixedWrap) fixedWrap.hidden = !fixed;
+        if (calcHelp) calcHelp.hidden = fixed;
+        if (fixedInput) fixedInput.required = fixed;
+    };
+    root.querySelectorAll('[data-pricing-mode]').forEach((radio) => radio.addEventListener('change', syncPricingMode));
+    syncPricingMode();
+
     /**
      * Whether a lot is weighed in grams rather than counted in pieces.
      *

@@ -135,6 +135,8 @@ trait ValidatesQuotationWorkspace
             'lines.*.making_charge_type' => ['nullable', Rule::enum(MakingChargeType::class)],
             'lines.*.making_charge_value' => ['nullable', 'numeric', 'min:0'],
             'lines.*.price_per_piece' => ['nullable', 'numeric', 'min:0'],
+            // A fixed-price piece: the selling price typed on the ticket.
+            'lines.*.fixed_price' => ['nullable', 'numeric', 'min:0'],
 
             'lines.*.stones' => ['nullable', 'array'],
             // Identifies which allocation a submitted price belongs to.

@@ -355,6 +355,29 @@ class PerformaSettlementService
         foreach ($selections as $selection) {
             $item = $selection['item'];
 
+            if ($item->line_type === LineType::JEWELLERY_ITEM && $item->jewelleryItem?->isFixedPrice()) {
+                // Fixed-price piece: settled at the price it was issued at.
+                $lines[] = [
+                    'line_type' => LineType::JEWELLERY_ITEM->value,
+                    'jewellery_item_id' => $item->jewellery_item_id,
+                    'item_code_snapshot' => $item->item_code_snapshot,
+                    'name_snapshot' => $item->name_snapshot,
+                    'category_snapshot' => $item->category_snapshot,
+                    'metal_snapshot' => $item->metal_snapshot,
+                    'purity_snapshot' => $item->purity_snapshot,
+                    'gross_weight_snapshot' => $item->gross_weight_snapshot,
+                    'net_weight_snapshot' => $item->net_weight_snapshot,
+                    'quantity' => 1,
+                    'pricing_mode' => 'fixed',
+                    'fixed_price' => (float) $item->unit_price > 0
+                        ? number_format((float) $item->unit_price, 2, '.', '')
+                        : number_format((float) $item->jewelleryItem->fixed_price, 2, '.', ''),
+                    'stones' => $this->jewelleryStones($item, $selection['stones']),
+                ];
+
+                continue;
+            }
+
             if ($item->line_type === LineType::JEWELLERY_ITEM) {
                 $hasCalculator = $selection['gold_rate_applied'] !== null
                     || $selection['making_charge_type'] !== null

@@ -215,6 +215,30 @@
             </div>
         </section>
 
+        {{-- Fixed: the typed price is the selling price. Calculated: gold rate x weight + making + stones, worked out at sale time. --}}
+        @php
+            $pricingMode = old('pricing_mode', $item->pricing_mode ?? 'calculated');
+        @endphp
+        <section data-pricing-section>
+            <h2 class="text-headline-sm border-b border-outline-variant pb-2 mb-3">{{ __('Pricing') }}</h2>
+            <div class="flex flex-wrap gap-4 mb-3" role="radiogroup" aria-label="{{ __('Pricing') }}">
+                <label class="flex items-center gap-2">
+                    <input type="radio" name="pricing_mode" value="calculated" data-pricing-mode @checked($pricingMode !== 'fixed')>
+                    {{ __('Calculated') }}
+                </label>
+                <label class="flex items-center gap-2">
+                    <input type="radio" name="pricing_mode" value="fixed" data-pricing-mode @checked($pricingMode === 'fixed')>
+                    {{ __('Fixed price') }}
+                </label>
+            </div>
+            <p class="text-body-sm text-on-surface-variant mb-3" data-pricing-help-calculated>{{ __('The price is worked out at sale time: metal weight × today\'s gold rate, plus making charges, plus the stones.') }}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" data-pricing-fixed @if($pricingMode !== 'fixed') hidden @endif>
+                <x-form.input name="fixed_price" :label="__('Selling price')" type="number" :value="$item->fixed_price ?? null" step="0.01" min="0.01" data-fixed-price />
+                <p class="text-body-sm text-on-surface-variant sm:col-span-2 self-end">{{ __('This is the final selling price of the piece. Gold rate, making charges and stone prices are not added to it.') }}</p>
+            </div>
+            <p data-error-for="pricing_mode" class="form-error {{ $errors->has('pricing_mode') ? '' : 'is-hidden' }}">{{ $errors->first('pricing_mode') }}</p>
+        </section>
+
         <section>
             <h2 class="text-headline-sm border-b border-outline-variant pb-2 mb-3">{{ __('Photos') }}</h2>
             <input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple class="input-field" data-image-input>

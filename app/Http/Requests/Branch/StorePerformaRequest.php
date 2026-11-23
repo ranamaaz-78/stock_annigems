@@ -92,6 +92,7 @@ class StorePerformaRequest extends FormRequest
             'lines.*.weight_grams' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:9999999'],
             // Optional pricing, used only when the performa prints its prices.
             'lines.*.price_per_piece' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.fixed_price' => ['nullable', 'numeric', 'min:0'],
             'lines.*.gold_rate_applied' => ['nullable', 'numeric', 'min:0'],
             'lines.*.making_charge_type' => ['nullable', 'string', 'max:20'],
             'lines.*.making_charge_value' => ['nullable', 'numeric', 'min:0'],
