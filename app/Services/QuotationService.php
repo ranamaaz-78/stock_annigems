@@ -105,6 +105,10 @@ class QuotationService
         $quotation = $this->loadDetail($quotation);
 
         $lines = $quotation->items->map(function (QuotationItem $item): array {
+            if (ManualLineService::isUnresolved($item)) {
+                return app(ManualLineService::class)->toPayload($item);
+            }
+
             $line = [
                 'id' => $item->id,
                 'line_type' => $item->line_type->value,
@@ -126,10 +130,23 @@ class QuotationService
             ];
 
             if ($item->line_type === LineType::LOOSE_STONE) {
-                $line['price_per_piece'] = $item->quantity > 0
-                    ? number_format((float) $item->stone_value / $item->quantity, 2, '.', '')
+                // A weighed line is priced per gram or carat, not per piece.
+                $weighed = $item->weight_grams !== null && (float) $item->weight_grams > 0;
+                $amount = $weighed ? (float) $item->weight_grams : (int) $item->quantity;
+                $line['price_per_piece'] = $amount > 0
+                    ? number_format((float) $item->stone_value / $amount, 2, '.', '')
                     : '0.00';
+                if ($weighed) {
+                    $line['weighed'] = true;
+                    $line['unit'] = $item->stone?->weightUnit() ?? 'g';
+                    $line['weight_grams'] = number_format((float) $item->weight_grams, 3, '.', '');
+                }
             } else {
+                if ($item->jewelleryItem?->isFixedPrice()) {
+                    $line['pricing_mode'] = 'fixed';
+                    $line['fixed_price'] = number_format((float) $item->line_total, 2, '.', '');
+                }
+
                 $line['stones'] = $item->itemStones->map(fn (QuotationItemStone $s): array => [
                     'id' => $s->id,
                     'jewellery_item_stone_id' => $s->jewellery_item_stone_id,
@@ -186,7 +203,7 @@ class QuotationService
      * @param  array<string, mixed>  $data
      * @return array{data: array<string, mixed>, lines: list<array<string, mixed>>, document: array<string, mixed>}
      */
-    public function prepareWorkspace(array $data, User $actor): array
+    public function prepareWorkspace(array $data, User $actor, bool $allowManual = false): array
     {
         // Tax type/rate come from SuperAdmin settings, not the form. A
         // crafted payload cannot pick a different GST.
@@ -196,7 +213,7 @@ class QuotationService
         // Descriptive fields (names, purity, weights, stone carats) are rebuilt
         // from the live records before any maths runs — the browser only gets to
         // choose rates and quantities.
-        $lines = $this->lookupService->hydrateLines($data['lines'] ?? [], $actor);
+        $lines = $this->lookupService->hydrateLines($data['lines'] ?? [], $actor, $allowManual);
 
         $recalculated = $this->pricing->recalculate(
             $lines,
@@ -239,7 +256,7 @@ class QuotationService
     {
         $this->assertEditable($existing);
 
-        $prepared = $this->prepareWorkspace($data, $actor);
+        $prepared = $this->prepareWorkspace($data, $actor, true);
         $data = $prepared['data'];
         $recalculated = [
             'lines' => $prepared['lines'],
@@ -353,6 +370,8 @@ class QuotationService
                 'line_type' => $line['line_type'],
                 'jewellery_item_id' => $line['line_type'] === LineType::JEWELLERY_ITEM->value ? ($line['jewellery_item_id'] ?? null) : null,
                 'stone_id' => $line['line_type'] === LineType::LOOSE_STONE->value ? ($line['stone_id'] ?? null) : null,
+                'is_manual' => ! empty($line['is_manual']),
+                'manual_details' => $line['manual_details'] ?? null,
                 'item_code_snapshot' => $line['item_code_snapshot'] ?? '',
                 'name_snapshot' => $line['name_snapshot'] ?? '',
                 'category_snapshot' => $line['category_snapshot'] ?? null,
@@ -406,7 +425,13 @@ class QuotationService
         // Grams wanted of each weighed lot across the whole ticket, so two lines of
         // the same lot cannot each pass the check and together overdraw it.
         $gramsWanted = [];
+        $piecesWanted = [];
         foreach ($lines as $row) {
+            if (! ManualLineService::isUnresolved($row) && LineType::from((string) $row['line_type']) === LineType::LOOSE_STONE) {
+                $key = (int) ($row['stone_id'] ?? 0);
+                $piecesWanted[$key] = ($piecesWanted[$key] ?? 0) + (int) ($row['quantity'] ?? 1);
+            }
+
             if (LineType::from((string) $row['line_type']) === LineType::LOOSE_STONE && (float) ($row['weight_grams'] ?? 0) > 0) {
                 $key = (int) ($row['stone_id'] ?? 0);
                 $gramsWanted[$key] = round(($gramsWanted[$key] ?? 0) + (float) $row['weight_grams'], 3);
@@ -416,6 +441,11 @@ class QuotationService
         foreach ($lines as $index => $line) {
             $lineNum = $index + 1;
             $type = LineType::from((string) $line['line_type']);
+
+            // Not in stock yet, so there is nothing to check.
+            if (ManualLineService::isUnresolved($line)) {
+                continue;
+            }
 
             if ($type === LineType::JEWELLERY_ITEM) {
                 $itemId = (int) ($line['jewellery_item_id'] ?? 0);
@@ -439,7 +469,7 @@ class QuotationService
                 }
             } else {
                 $stoneId = (int) ($line['stone_id'] ?? 0);
-                $qty = (int) ($line['quantity'] ?? 1);
+                $qty = $piecesWanted[$stoneId] ?? (int) ($line['quantity'] ?? 1);
                 $stone = Stone::query()
                     ->where('branch_id', $actor->branch_id)
                     ->whereKey($stoneId)

@@ -37,6 +37,11 @@ class StoreDeliveryNoteRequest extends FormRequest
         $this->prepareWorkspaceLines();
     }
 
+    protected function allowsManualLines(): bool
+    {
+        return true;
+    }
+
     /**
      * @return array<string, mixed>
      */

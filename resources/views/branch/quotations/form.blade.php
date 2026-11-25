@@ -120,6 +120,9 @@
                     </div>
                 </div>
                 <p data-scan-error class="form-error is-hidden"></p>
+                @if(auth()->user()->hasPermission('pos.custom_item'))
+                    <x-btn type="button" variant="secondary" data-modal-open="manual-line-modal">{{ __('Add manual item') }}</x-btn>
+                @endif
             </div>
 
             <div class="sales-workspace__list">
@@ -347,7 +350,12 @@
                         </x-btn>
                     @endif
                     @if($quotation && $canConvert)
-                        <x-btn type="button" variant="secondary" block data-modal-open="convert-modal">{{ __('Convert to invoice') }}</x-btn>
+                        @if($quotation?->items->contains(fn ($item) => \App\Services\ManualLineService::isUnresolved($item)))
+                            {{-- Manual lines are matched to stock on the detail page. --}}
+                            <x-btn href="{{ route('branch.quotations.show', $quotation) }}" variant="secondary" block>{{ __('Convert to invoice') }}</x-btn>
+                        @else
+                            <x-btn type="button" variant="secondary" block data-modal-open="convert-modal">{{ __('Convert to invoice') }}</x-btn>
+                        @endif
                     @endif
                 </div>
             </section>
@@ -395,5 +403,8 @@
             </div>
         </form>
     </x-modal>
+@endif
+@if(auth()->user()->hasPermission('pos.custom_item'))
+    <x-manual-line-modal />
 @endif
 @endsection

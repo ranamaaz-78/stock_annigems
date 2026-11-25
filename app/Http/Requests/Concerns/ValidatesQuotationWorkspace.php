@@ -43,6 +43,16 @@ trait ValidatesQuotationWorkspace
 
             $type = (string) ($line['line_type'] ?? '');
 
+            // A manual line points at no stock record.
+            if (filter_var($line['is_manual'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $lines[$index]['is_manual'] = true;
+                $lines[$index]['jewellery_item_id'] = null;
+                $lines[$index]['stone_id'] = null;
+
+                continue;
+            }
+            unset($lines[$index]['is_manual']);
+
             if ($type === LineType::JEWELLERY_ITEM->value) {
                 $lines[$index]['stone_id'] = null;
                 $lines[$index]['jewellery_item_id'] = $this->numericId($line['jewellery_item_id'] ?? null)
@@ -68,6 +78,83 @@ trait ValidatesQuotationWorkspace
      * @return array<string, mixed>
      */
     protected function workspaceRules(): array
+    {
+        return array_merge($this->baseWorkspaceRules(), $this->manualLineRules());
+    }
+
+    /**
+     * Only quotations and delivery notes take manual lines.
+     */
+    protected function allowsManualLines(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Rules for each typed-in line, matching what a stock record will need.
+     *
+     * @return array<string, mixed>
+     */
+    private function manualLineRules(): array
+    {
+        $rules = [];
+        $allowed = $this->allowsManualLines() && ($this->user()?->hasPermission('pos.custom_item') ?? false);
+
+        foreach ((array) $this->input('lines', []) as $i => $line) {
+            if (! is_array($line) || empty($line['is_manual'])) {
+                continue;
+            }
+
+            $key = "lines.{$i}";
+
+            if (! $allowed) {
+                $rules["{$key}.is_manual"] = ['declined'];
+
+                continue;
+            }
+
+            $rules["{$key}.is_manual"] = ['boolean'];
+            $rules["{$key}.manual"] = ['required', 'array'];
+            $rules["{$key}.manual.name"] = ['required', 'string', 'max:150'];
+            // What it becomes in stock; a delivery note needs this when issued.
+            $rules["{$key}.resolve"] = ['nullable', 'array'];
+            $rules["{$key}.resolve.action"] = ['nullable', Rule::in(['create', 'attach'])];
+            $rules["{$key}.resolve.code"] = ['nullable', 'string', 'max:100'];
+            $rules["{$key}.resolve.cost_price"] = ['nullable', 'numeric', 'min:0', 'max:99999999'];
+            $rules["{$key}.resolve.stock_amount"] = ['nullable', 'numeric', 'min:0', 'max:9999999'];
+
+            if (($line['line_type'] ?? '') === LineType::JEWELLERY_ITEM->value) {
+                $fixed = ($line['manual']['pricing_mode'] ?? '') === 'fixed';
+                $rules["{$key}.manual.category_id"] = ['required', 'integer', Rule::exists('categories', 'id')->where('is_active', 1)->whereNull('deleted_at')];
+                $rules["{$key}.manual.metal_type_id"] = ['required', 'integer', Rule::exists('metal_types', 'id')->where('is_active', 1)->whereNull('deleted_at')];
+                $rules["{$key}.manual.purity_id"] = ['required', 'integer', 'exists:purities,id'];
+                $rules["{$key}.manual.metal_weight"] = ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:'.(float) config('annigems.jewellery.gross_weight_max', 5000)];
+                $rules["{$key}.manual.pricing_mode"] = ['required', Rule::in(['fixed', 'calculated'])];
+                $rules["{$key}.fixed_price"] = $fixed ? ['required', 'numeric', 'gt:0'] : ['nullable', 'numeric', 'min:0'];
+                $rules["{$key}.manual.stones"] = ['nullable', 'array', 'max:50'];
+                $rules["{$key}.manual.stones.*.name"] = ['required', 'string', 'max:150'];
+                $rules["{$key}.manual.stones.*.shape"] = ['nullable', 'string', 'max:60'];
+                $rules["{$key}.manual.stones.*.size"] = ['nullable', 'string', 'max:40'];
+                $rules["{$key}.manual.stones.*.carat"] = ['nullable', 'numeric', 'min:0', 'max:9999'];
+                $rules["{$key}.manual.stones.*.quantity"] = ['required', 'integer', 'min:1'];
+            } else {
+                $rules["{$key}.manual.pricing_mode"] = ['required', Rule::in(['per_piece', 'per_carat', 'per_gram'])];
+                $rules["{$key}.manual.shape"] = ['nullable', 'string', 'max:60'];
+                $rules["{$key}.manual.dimension"] = ['nullable', 'string', 'max:40'];
+                $rules["{$key}.price_per_piece"] = ['required', 'numeric', 'gt:0'];
+                if (($line['manual']['pricing_mode'] ?? '') !== 'per_piece') {
+                    $rules["{$key}.weight_grams"] = ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:9999999'];
+                }
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function baseWorkspaceRules(): array
     {
         $maxRate = (float) config('annigems.gold_rates.rate_max', 999999.99);
 
@@ -119,11 +206,13 @@ trait ValidatesQuotationWorkspace
             // stone carats) from the live record, so those fields are neither
             // required nor trusted here.
             'lines.*.jewellery_item_id' => [
+                'exclude_if:lines.*.is_manual,true',
                 'exclude_unless:lines.*.line_type,'.LineType::JEWELLERY_ITEM->value,
                 'required',
                 'integer',
             ],
             'lines.*.stone_id' => [
+                'exclude_if:lines.*.is_manual,true',
                 'exclude_unless:lines.*.line_type,'.LineType::LOOSE_STONE->value,
                 'required',
                 'integer',
@@ -156,6 +245,7 @@ trait ValidatesQuotationWorkspace
             'lines.required' => __('Add at least one item to the quotation.'),
             'lines.min' => __('Add at least one item to the quotation.'),
             'walkin_name.required_without_all' => __('Select a customer or enter a walk-in name and phone.'),
+            'lines.*.is_manual.declined' => __('You are not allowed to add manual items here.'),
             'walkin_phone.required_without_all' => __('Enter the walk-in customer phone.'),
             'walkin_phone.regex' => __('Enter a valid phone number.'),
             'walkin_email.email' => __('Enter a valid email address.'),

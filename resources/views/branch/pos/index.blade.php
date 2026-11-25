@@ -50,6 +50,9 @@
         'editingPerforma' => $editingPerforma ?? null,
         'canDeliver' => $canDeliver,
         'canPerforma' => $canPerforma,
+        // Whether manual delivery note lines may become new stock records.
+        'canCreateJewellery' => auth()->user()->can('create', \App\Models\JewelleryItem::class),
+        'canCreateStones' => auth()->user()->can('create', \App\Models\Stone::class),
         'documentNumbers' => $documentNumbers,
         'routes' => [
             'lookup' => route('branch.quotations.lookup'),
@@ -322,6 +325,11 @@
                             <ul id="pos-scan-suggest" class="pos-suggest__list is-hidden" data-scan-suggest role="listbox" hidden></ul>
                         </div>
                         <p data-scan-error class="form-error is-hidden"></p>
+                        @if(auth()->user()->hasPermission('pos.custom_item'))
+                            <div data-kind-only="quotation delivery_note">
+                                <x-btn type="button" variant="secondary" data-modal-open="manual-line-modal">{{ __('Add manual item') }}</x-btn>
+                            </div>
+                        @endif
                         <button type="button" class="is-hidden" data-scan-submit tabindex="-1" aria-hidden="true">{{ __('Add') }}</button>
                     </section>
 
@@ -551,6 +559,19 @@
                 </x-btn>
             </div>
         </form>
+    </x-modal>
+@endif
+@if(auth()->user()->hasPermission('pos.custom_item'))
+    <x-manual-line-modal />
+
+    <x-modal id="manual-resolve-modal" :title="__('Add to stock')">
+        <p class="form-help mb-3">{{ __('The goods leave with this delivery note. Say what each manual item is in stock.') }}</p>
+        <div class="flex flex-col gap-3" data-resolve-list></div>
+        <p class="form-error is-hidden mt-2" data-resolve-error>{{ __('Enter the code, or the cost price, for every item.') }}</p>
+        <div class="form-actions">
+            <x-btn type="button" variant="secondary" data-modal-close>{{ __('Cancel') }}</x-btn>
+            <x-btn type="button" data-resolve-confirm>{{ __('Continue') }}</x-btn>
+        </div>
     </x-modal>
 @endif
 @endsection

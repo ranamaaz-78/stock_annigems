@@ -38,6 +38,11 @@ class QuotationStockService
         foreach ($lines as $line) {
             $type = LineType::from((string) $line['line_type']);
 
+            // A manual line holds no stock until it is invoiced.
+            if (ManualLineService::isUnresolved($line)) {
+                continue;
+            }
+
             if ($type === LineType::JEWELLERY_ITEM) {
                 $item = JewelleryItem::query()->lockForUpdate()->findOrFail($line['jewellery_item_id']);
                 $this->jewelleryItemService->markReserved($item, $quotation, $actor);

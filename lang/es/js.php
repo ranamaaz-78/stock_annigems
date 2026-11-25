@@ -7,6 +7,19 @@
  * missing here simply shows in English. Served to pages by trans_js().
  */
 return [
+    'Selling price (what the client pays)' => 'Precio de venta (lo que paga el cliente)',
+    'Cost price (what you paid)' => 'Precio de coste (lo que usted pagó)',
+    'Cost price is saved in stock for stock value and profit. It is not printed and does not change the selling price.' => 'El precio de coste se guarda en existencias para el valor del stock y el beneficio. No se imprime ni cambia el precio de venta.',
+    'pc' => 'ud',
+    'Create new stock record' => 'Crear un nuevo registro de existencias',
+    'Attach existing stock' => 'Vincular existencias',
+    'Code or barcode' => 'Código o código de barras',
+    'Stock to register' => 'Existencias a registrar',
+    'Carat' => 'Quilates',
+    'Not in stock' => 'Sin existencias',
+    'Manual items can only go on a quotation or delivery note.' => 'Los artículos manuales solo pueden ir en un presupuesto o albarán.',
+    'Carats' => 'Quilates',
+    'Grams' => 'Gramos',
     ' (sheet said :sheet_total)' => ' (la hoja decía :sheet_total)',
     '1 per label' => '1 por etiqueta',
     '1 piece' => '1 pieza',

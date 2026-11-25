@@ -371,7 +371,7 @@ class SalesLookupService
      * @throws \Illuminate\Validation\ValidationException When a line points at
      *                                                    a record outside the actor's branch.
      */
-    public function hydrateLines(array $lines, User $actor): array
+    public function hydrateLines(array $lines, User $actor, bool $allowManual = false): array
     {
         $branchId = (int) $actor->branch_id;
         $hydrated = [];
@@ -379,6 +379,19 @@ class SalesLookupService
         foreach ($lines as $index => $line) {
             $type = LineType::tryFrom((string) ($line['line_type'] ?? ''));
             $lineNum = $index + 1;
+
+            // Typed in, not in stock: only quotations and delivery notes take these.
+            if (! empty($line['is_manual'])) {
+                if (! $allowManual) {
+                    throw ValidationException::withMessages([
+                        "lines.{$index}" => __('Line :line: manual items can only be added to a quotation or delivery note.', ['line' => $lineNum]),
+                    ]);
+                }
+
+                $hydrated[] = app(ManualLineService::class)->hydrate($line);
+
+                continue;
+            }
 
             if ($type === LineType::LOOSE_STONE) {
                 $stone = Stone::query()

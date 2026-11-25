@@ -38,6 +38,12 @@ class ConvertDeliveryNoteRequest extends FormRequest
             'payment_status' => ['nullable', Rule::enum(\App\Enums\PaymentStatus::class)],
             'payment_method' => ['nullable', Rule::enum(PaymentMethod::class)],
             'payment_reference' => ['nullable', 'string', 'max:100'],
+            // What each manual line becomes in stock, keyed by line id.
+            'resolve' => ['nullable', 'array'],
+            'resolve.*.action' => ['nullable', Rule::in(['create', 'attach'])],
+            'resolve.*.code' => ['nullable', 'string', 'max:100'],
+            'resolve.*.cost_price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'resolve.*.stock_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             // Blank IVA = no IVA on this invoice; recargo is optional.
             'tax_rate_uuid' => ['nullable', 'uuid', Rule::exists('tax_rates', 'uuid')->where('kind', 'iva')->whereNull('deleted_at')],
             'recargo_rate_uuid' => ['nullable', 'uuid', Rule::exists('tax_rates', 'uuid')->where('kind', 'recargo')->whereNull('deleted_at')],

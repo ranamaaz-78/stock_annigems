@@ -3,6 +3,7 @@
  */
 
 import { attachBarcodeScanner } from './barcode-scanner';
+import { bindManualLine } from './manual-line';
 import { recalculate } from './pricing-calculator';
 import { destroySelects, enhanceSelects } from './select-search';
 import { t } from './i18n';
@@ -272,6 +273,8 @@ export function bindQuotationForm() {
     function lineMeta(line) {
         const bits = [];
 
+        if (line.is_manual) bits.push(t('Not in stock'));
+
         if (line.line_type === 'jewellery_item') {
             const weight = Number(line.net_weight_snapshot);
 
@@ -330,9 +333,12 @@ export function bindQuotationForm() {
                 </select>`)}
                 ${field('Making value', `<input type="number" step="0.01" min="0" class="input-field" data-field="making_charge_value" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.making_charge_value))}" placeholder="0.00" />`)}`;
 
+            // A weighed stone is entered in carats or grams, not pieces.
             const looseFields = `
-                ${field('Qty', `<input type="number" min="1" step="1" class="input-field" data-field="quantity" data-line="${index}" value="${escapeHtml(line.quantity)}" />`)}
-                ${field('Price / pc', `<input type="number" step="0.01" min="0" class="input-field" data-field="price_per_piece" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.price_per_piece))}" placeholder="0.00" />`)}`;
+                ${line.weighed
+                    ? field(line.unit === 'ct' ? t('Carats') : t('Grams'), `<input type="number" min="0.001" step="0.001" class="input-field" data-field="weight_grams" data-line="${index}" value="${escapeHtml(line.weight_grams || '')}" />`)
+                    : field('Qty', `<input type="number" min="1" step="1" class="input-field" data-field="quantity" data-line="${index}" value="${escapeHtml(line.quantity)}" />`)}
+                ${field(line.weighed ? (line.unit === 'ct' ? t('Rate per carat') : t('Rate per gram')) : 'Price / pc', `<input type="number" step="0.01" min="0" class="input-field" data-field="price_per_piece" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.price_per_piece))}" placeholder="0.00" />`)}`;
 
             return `<div class="sale-line" data-line-index="${index}">
                 <div class="sale-line__thumb" aria-hidden="true">
@@ -422,6 +428,14 @@ export function bindQuotationForm() {
         els.scanError.classList.add('is-hidden');
     }
 
+    bindManualLine({
+        rateMap: config.rateMap,
+        onAdd: (line) => {
+            state.lines.push(line);
+            render();
+        },
+    });
+
     function addLine(line) {
         if (line.line_type === 'jewellery_item') {
             const exists = state.lines.some((l) => l.jewellery_item_id === line.jewellery_item_id);
@@ -482,12 +496,30 @@ export function bindQuotationForm() {
      * @returns {object}
      */
     function serializeLine(line) {
+        // Typed-in line: the server rebuilds it from these, not from a stock record.
+        if (line.is_manual) {
+            return {
+                line_type: line.line_type,
+                is_manual: true,
+                manual: line.manual,
+                quantity: line.weighed ? 1 : line.quantity,
+                weight_grams: line.weighed ? (line.weight_grams || null) : null,
+                price_per_piece: line.price_per_piece,
+                fixed_price: line.fixed_price,
+                gold_rate_applied: line.gold_rate_applied,
+                making_charge_type: line.making_charge_type,
+                making_charge_value: line.making_charge_value,
+                stones: (line.stones || []).map((stone) => ({ price_per_piece: stone.price_per_piece })),
+            };
+        }
+
         if (line.line_type === 'loose_stone') {
             return {
                 line_type: line.line_type,
                 stone_id: Number.isFinite(Number(line.stone_id)) ? Number(line.stone_id) : null,
                 stone_uuid: line.stone_uuid || null,
-                quantity: line.quantity,
+                quantity: line.weighed ? 1 : line.quantity,
+                weight_grams: line.weighed ? (line.weight_grams || null) : null,
                 price_per_piece: line.price_per_piece,
             };
         }

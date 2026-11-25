@@ -107,7 +107,7 @@ class DeliveryNoteService
         // A delivery note never carries tax, whatever the catalog says.
         $data['apply_tax'] = false;
 
-        $prepared = $this->quotationService->prepareWorkspace($data, $actor);
+        $prepared = $this->quotationService->prepareWorkspace($data, $actor, true);
 
         return DB::transaction(function () use ($prepared, $data, $actor): DeliveryNote {
             $this->quotationService->assertLinesAvailable($prepared['lines'], $actor);
@@ -136,10 +136,7 @@ class DeliveryNoteService
                 'notes' => $prepared['data']['notes'] ?? null,
             ]);
 
-            foreach ($prepared['lines'] as $index => $line) {
-                $this->copyHydratedLine($note, $line, $index);
-                $this->takeStockOut($line, $note, $actor);
-            }
+            $this->issueLines($note, $prepared['lines'], $data['lines'] ?? [], $actor);
 
             // "Paid" in the POS records the note's total; the default is pending.
             $this->payments->applyChoice($note, ['payment_status' => $data['payment_status'] ?? PaymentStatus::PENDING->value] + $data, $actor);
@@ -165,9 +162,9 @@ class DeliveryNoteService
         // A delivery note never carries tax, whatever the catalog says.
         $data['apply_tax'] = false;
 
-        $prepared = $this->quotationService->prepareWorkspace($data, $actor);
+        $prepared = $this->quotationService->prepareWorkspace($data, $actor, true);
 
-        return DB::transaction(function () use ($note, $prepared, $actor): DeliveryNote {
+        return DB::transaction(function () use ($note, $prepared, $data, $actor): DeliveryNote {
             $note = DeliveryNote::query()->whereKey($note->id)->lockForUpdate()->with('items')->firstOrFail();
 
             if ((int) $note->branch_id !== (int) $actor->branch_id) {
@@ -206,10 +203,7 @@ class DeliveryNoteService
                 'notes' => $prepared['data']['notes'] ?? null,
             ]);
 
-            foreach ($prepared['lines'] as $index => $line) {
-                $this->copyHydratedLine($note, $line, $index);
-                $this->takeStockOut($line, $note, $actor);
-            }
+            $this->issueLines($note, $prepared['lines'], $data['lines'] ?? [], $actor);
 
             $this->auditLog->log('delivery_note.updated', $note, null, [
                 'delivery_note_number' => $note->delivery_note_number,
@@ -348,6 +342,15 @@ class DeliveryNoteService
 
             if (! $note->isOpen()) {
                 throw ValidationException::withMessages(['delivery_note' => __('This delivery note is no longer open.')]);
+            }
+
+            // Notes issued before manual lines were stocked at issue still resolve here.
+            $resolved = app(ManualLineResolver::class)->resolve($note, $payment['resolve'] ?? [], $actor);
+            foreach ($resolved as $line) {
+                $this->takeStockOut($line, $note, $actor);
+            }
+            if ($resolved !== []) {
+                $note->load('items.itemStones');
             }
 
             // IVA and recargo are chosen now (the note had none). A blank IVA
@@ -490,12 +493,49 @@ class DeliveryNoteService
     }
 
     /**
+     * Write the lines and take their goods out. The goods leave with the note,
+     * so a manual line is put into stock here and now (new record or an
+     * existing one, as the request chose) before it goes out like the rest.
+     *
+     * @param  list<array<string, mixed>>  $lines  Hydrated, priced lines
+     * @param  array<int, array<string, mixed>>  $submitted  Request lines, same order
+     */
+    private function issueLines(DeliveryNote $note, array $lines, array $submitted, User $actor): void
+    {
+        $submitted = array_values($submitted);
+        $choices = [];
+
+        foreach ($lines as $index => $line) {
+            $item = $this->copyHydratedLine($note, $line, $index);
+            $this->takeStockOut($line, $note, $actor);
+
+            if (ManualLineService::isUnresolved($line)) {
+                $choices[$item->id] = (array) ($submitted[$index]['resolve'] ?? []);
+            }
+        }
+
+        if ($choices === []) {
+            return;
+        }
+
+        $note->load('items.itemStones');
+        foreach (app(ManualLineResolver::class)->resolve($note, $choices, $actor) as $resolved) {
+            $this->takeStockOut($resolved, $note, $actor);
+        }
+    }
+
+    /**
      * Take the goods of one hydrated line out of stock.
      *
      * @param  array<string, mixed>  $line
      */
     private function takeStockOut(array $line, DeliveryNote $note, User $actor): void
     {
+        // A manual line holds no stock until it is invoiced.
+        if (ManualLineService::isUnresolved($line)) {
+            return;
+        }
+
         if (LineType::from((string) $line['line_type']) === LineType::JEWELLERY_ITEM) {
             $item = JewelleryItem::query()->lockForUpdate()->findOrFail($line['jewellery_item_id']);
             $this->jewelleryItemService->markDelivered($item, $note->delivery_note_number, $actor);
@@ -564,6 +604,8 @@ class DeliveryNoteService
             'line_type' => $lineType,
             'jewellery_item_id' => $lineType === LineType::JEWELLERY_ITEM ? ($line['jewellery_item_id'] ?? null) : null,
             'stone_id' => $lineType === LineType::LOOSE_STONE ? ($line['stone_id'] ?? null) : null,
+            'is_manual' => ! empty($line['is_manual']),
+            'manual_details' => $line['manual_details'] ?? null,
             'item_code_snapshot' => $line['item_code_snapshot'] ?? '',
             'name_snapshot' => $line['name_snapshot'] ?? '',
             'category_snapshot' => $line['category_snapshot'] ?? null,

@@ -15,6 +15,7 @@
  */
 
 import { attachBarcodeScanner } from './barcode-scanner';
+import { askManualStock, bindManualLine } from './manual-line';
 import { recalculate } from './pricing-calculator';
 import { destroySelects } from './select-search';
 import { t } from './i18n';
@@ -460,6 +461,10 @@ export function bindPos() {
      * @returns {string}
      */
     function stockCell(line, index) {
+        if (line.is_manual) {
+            return '<span class="pos-stock__note">' + t('Not in stock') + '</span>';
+        }
+
         if (line.line_type === 'jewellery_item') {
             return '<span class="pos-stock__note">' + t('Unique piece') + '</span>';
         }
@@ -625,13 +630,15 @@ export function bindPos() {
                 ? [line.purity_snapshot, line.metal_snapshot, isFixed ? t('Fixed price') : 'Jewellery'].filter(Boolean).join(' · ')
                 : [line.category_snapshot, t('Loose stone')].filter(Boolean).join(' · ');
 
+            const metaText = line.is_manual ? `${meta} · ${t('Not in stock')}` : meta;
+
             return `<div class="pos-line" data-line-index="${index}">
                 <span class="pos-line__n">${index + 1}</span>
                 <div class="pos-line__desc">
                     <span class="pos-thumb" aria-hidden="true"><span class="material-symbols-outlined icon icon--sm">${isJewellery ? 'diamond' : 'grain'}</span></span>
                     <div>
                         <p class="pos-line__name">${escapeHtml(line.name_snapshot)}</p>
-                        <p class="pos-line__meta"><span class="pos-line__code">${escapeHtml(line.item_code_snapshot)}</span><span>|</span>${escapeHtml(meta)}</p>
+                        <p class="pos-line__meta"><span class="pos-line__code">${escapeHtml(line.item_code_snapshot)}</span><span>|</span>${escapeHtml(metaText)}</p>
                         ${!isJewellery && (line.details || []).length
                             ? `<p class="pos-line__badges">${line.details.map((d) => `<span class="pos-line__badge">${escapeHtml(d)}</span>`).join('')}</p>`
                             : ''}
@@ -1085,6 +1092,25 @@ export function bindPos() {
      * @returns {object}
      */
     function serializeLine(line) {
+        // Typed-in line: the server rebuilds it from these, not from a stock record.
+        if (line.is_manual) {
+            return {
+                line_type: line.line_type,
+                is_manual: true,
+                manual: line.manual,
+                // Delivery note only: what the line becomes in stock.
+                resolve: line.resolve,
+                quantity: line.weighed ? 1 : line.quantity,
+                weight_grams: line.weighed ? (line.weight_grams || null) : null,
+                price_per_piece: line.price_per_piece,
+                fixed_price: line.fixed_price,
+                gold_rate_applied: line.gold_rate_applied,
+                making_charge_type: line.making_charge_type,
+                making_charge_value: line.making_charge_value,
+                stones: (line.stones || []).map((stone) => ({ price_per_piece: stone.price_per_piece })),
+            };
+        }
+
         if (line.line_type === 'loose_stone') {
             return {
                 line_type: line.line_type,
@@ -1347,7 +1373,7 @@ export function bindPos() {
      * @param {HTMLButtonElement} button
      */
     async function generatePerforma(button) {
-        if (!validateTicket()) return;
+        if (!validateTicket() || hasManualLines()) return;
         // An edited performa may keep only its locked (paid or returned) lines.
         if (!state.lines.length && !(editing && editing.locked.length)) {
             window.AnnigemsAlert?.notifyError(t('Add at least one item to the performa.'));
@@ -1396,13 +1422,28 @@ export function bindPos() {
 
         setDocumentKind('delivery_note');
 
-        if (editingDoc) {
-            await saveEditedDocument(button);
-        } else if (state.payment_status === 'paid') {
-            openPayDialog('delivery_note');
-        } else {
-            await postDeliveryNote(button, { payment_status: 'pending' });
-        }
+        // The goods leave now, so manual lines go into stock before the note is saved.
+        withManualStock(() => {
+            if (editingDoc) {
+                saveEditedDocument(button);
+            } else if (state.payment_status === 'paid') {
+                openPayDialog('delivery_note');
+            } else {
+                postDeliveryNote(button, { payment_status: 'pending' });
+            }
+        });
+    }
+
+    /**
+     * @param {() => void} next
+     */
+    function withManualStock(next) {
+        askManualStock({
+            lines: state.lines,
+            canCreate: { jewellery: Boolean(config.canCreateJewellery), stones: Boolean(config.canCreateStones) },
+            currency: config.currencySymbol,
+            onDone: next,
+        });
     }
 
     /**
@@ -1762,6 +1803,14 @@ export function bindPos() {
         render();
     }
 
+    bindManualLine({
+        rateMap: config.rateMap,
+        onAdd: (line) => {
+            state.lines.push(line);
+            render();
+        },
+    });
+
     els.generateInvoice?.addEventListener('click', (event) => {
         event.preventDefault();
         if (!validateTicket()) return;
@@ -1769,8 +1818,12 @@ export function bindPos() {
             window.AnnigemsAlert?.notifyError(t('Add at least one item to the invoice.'));
             return;
         }
+        // Editing a delivery note saves it; only a real invoice refuses manual lines.
+        if (editingDoc?.type !== 'delivery_note' && hasManualLines()) return;
         setDocumentKind('invoice');
-        if (editingDoc) {
+        if (editingDoc?.type === 'delivery_note') {
+            withManualStock(() => saveEditedDocument(els.generateInvoice));
+        } else if (editingDoc) {
             saveEditedDocument(els.generateInvoice);
         } else if (state.payment_status === 'paid') {
             openPayDialog('invoice');
@@ -1902,6 +1955,8 @@ export function bindPos() {
     function clampGrams(line, value) {
         let grams = Math.round((parseFloat(value) || 0) * 1000) / 1000;
         if (grams <= 0) return '';
+        // A manual line has no lot to run out of.
+        if (line.is_manual) return String(grams);
 
         const room = Math.round((lineOnHand(line) - ticketStoneGrams(line.stone_id, line)) * 1000) / 1000;
         if (room >= 0 && grams > room) {
@@ -1926,6 +1981,19 @@ export function bindPos() {
         render();
 
         return false;
+    }
+
+    /**
+     * Invoices and performas cannot carry manual lines; say so.
+     *
+     * @returns {boolean}
+     */
+    function hasManualLines() {
+        if (!state.lines.some((line) => line.is_manual)) return false;
+
+        window.AnnigemsAlert?.notifyError(t('Manual items can only go on a quotation or delivery note.'));
+
+        return true;
     }
 
     /**
@@ -1968,6 +2036,8 @@ export function bindPos() {
      * @returns {number}
      */
     function clampStoneQuantity(line, value) {
+        if (line.is_manual) return Math.max(1, parseInt(value, 10) || 1);
+
         const max = stoneOnHand(line.stone_id, line.available_quantity);
         let qty = Math.max(1, parseInt(value, 10) || 1);
         if (max > 0 && qty > max) {

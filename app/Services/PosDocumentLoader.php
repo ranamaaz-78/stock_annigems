@@ -121,6 +121,13 @@ class PosDocumentLoader
         $lines = [];
 
         foreach ($items as $item) {
+            // No stock record to rebuild from: the row itself is the source.
+            if (ManualLineService::isUnresolved($item)) {
+                $lines[] = app(ManualLineService::class)->toPayload($item);
+
+                continue;
+            }
+
             if ($item->line_type === LineType::JEWELLERY_ITEM) {
                 $piece = JewelleryItem::query()->withoutGlobalScopes()
                     ->with(['category', 'metalType', 'purity', 'itemStones'])

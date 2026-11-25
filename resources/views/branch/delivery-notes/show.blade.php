@@ -61,6 +61,7 @@
         <form method="POST" action="{{ route('branch.delivery-notes.convert', $note) }}" data-loading-form
               data-convert-form data-base="{{ $convertBase }}" data-paid="{{ $convertPaid }}" data-currency="{{ setting('currency_symbol', 'Rs') }}">
             @csrf
+            @include('branch.partials.resolve-manual-lines', ['items' => $note->items])
             @if($taxEnabled)
                 <div class="form-grid mt-3">
                     <div>
@@ -115,6 +116,14 @@
             </div>
         </form>
     </x-modal>
+
+    @if(collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'resolve') || str_starts_with($key, 'lines')))
+        @push('scripts')
+        <script>
+            window.addEventListener('load', () => document.getElementById('convert-modal')?.classList.remove('hidden'));
+        </script>
+        @endpush
+    @endif
 
     @push('scripts')
     <script>

@@ -91,6 +91,13 @@ class InvoiceConversionService
                 throw ValidationException::withMessages(['quotation' => __('This quotation has already been converted or cancelled.')]);
             }
 
+            // Manual lines become real stock first, and get the same hold as the rest.
+            $resolved = app(ManualLineResolver::class)->resolve($quotation, $payment['resolve'] ?? [], $actor);
+            if ($resolved !== []) {
+                $this->quotationStock->reserve($quotation, $resolved, $actor);
+                $quotation->load('items.itemStones');
+            }
+
             $this->revalidateLines($quotation, $actor);
 
             $customerName = $quotation->customer?->name ?? $quotation->walkin_name ?? 'Walk-in';

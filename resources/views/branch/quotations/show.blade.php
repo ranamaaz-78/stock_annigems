@@ -46,6 +46,7 @@
         </p>
         <form method="POST" action="{{ route('branch.quotations.convert', $quotation) }}" data-loading-form>
             @csrf
+            @include('branch.partials.resolve-manual-lines', ['items' => $quotation->items])
             <div class="form-grid mt-3">
                 <div>
                     <label class="form-label" for="quote_payment_status">{{ __('Payment') }}</label>
@@ -65,6 +66,14 @@
             </div>
         </form>
     </x-modal>
+
+    @if(collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'resolve') || str_starts_with($key, 'lines')))
+        @push('scripts')
+        <script>
+            window.addEventListener('load', () => document.getElementById('convert-modal')?.classList.remove('hidden'));
+        </script>
+        @endpush
+    @endif
 
     @push('scripts')
     <script>

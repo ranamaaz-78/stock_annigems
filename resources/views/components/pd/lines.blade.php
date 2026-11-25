@@ -26,7 +26,8 @@
         $loose = $item->line_type === \App\Enums\LineType::LOOSE_STONE;
         $grams = $loose ? (float) ($item->weight_grams ?? 0) : 0.0;
         // A weighed lot is sold by the carat or the gram: say which.
-        $measureUnit = $loose ? (($lots[$item->stone_id] ?? null)?->weightUnit() ?? 'g') : 'g';
+        $manualUnit = ($item->manual_details['pricing_mode'] ?? null) === 'per_carat' ? 'ct' : 'g';
+        $measureUnit = $loose ? (($lots[$item->stone_id] ?? null)?->weightUnit() ?? $manualUnit) : 'g';
         $gramText = rtrim(rtrim(number_format($grams, 3, '.', ''), '0'), '.').' '.$measureUnit;
         $weight = $item->net_weight_snapshot ? number_format($item->net_weight_snapshot, 3).' g' : null;
         $goldRate = (float) $item->gold_rate_applied;
@@ -81,7 +82,7 @@
         @foreach($rows as $i => $row)
             @php $item = $row['item']; @endphp
             <tr>
-                <td class="pd-table__code">{{ $item->item_code_snapshot }}</td>
+                <td class="pd-table__code">{{ $item->item_code_snapshot === \App\Services\JewelleryStoneAllocationService::MANUAL_CODE ? '—' : $item->item_code_snapshot }}</td>
                 <td class="pd-table__desc">
                     <span class="pd-line__name">{{ $item->name_snapshot }}</span>
                     @if($row['sub'] !== '')

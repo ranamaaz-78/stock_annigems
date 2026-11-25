@@ -38,6 +38,12 @@ class ConvertQuotationRequest extends FormRequest
             'payment_status' => ['nullable', Rule::enum(\App\Enums\PaymentStatus::class)],
             'payment_method' => ['required_unless:payment_status,pending', 'nullable', Rule::enum(PaymentMethod::class)],
             'payment_reference' => ['nullable', 'string', 'max:100'],
+            // What each manual line becomes in stock, keyed by line id.
+            'resolve' => ['nullable', 'array'],
+            'resolve.*.action' => ['nullable', Rule::in(['create', 'attach'])],
+            'resolve.*.code' => ['nullable', 'string', 'max:100'],
+            'resolve.*.cost_price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'resolve.*.stock_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ];
     }
 

@@ -24,6 +24,8 @@ class QuotationItem extends Model
         'line_type',
         'jewellery_item_id',
         'stone_id',
+        'is_manual',
+        'manual_details',
         'item_code_snapshot',
         'name_snapshot',
         'category_snapshot',
@@ -51,6 +53,8 @@ class QuotationItem extends Model
     {
         return [
             'line_type' => LineType::class,
+            'is_manual' => 'boolean',
+            'manual_details' => 'array',
             'gross_weight_snapshot' => 'decimal:3',
             'net_weight_snapshot' => 'decimal:3',
             'quantity' => 'integer',
