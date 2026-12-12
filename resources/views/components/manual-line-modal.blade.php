@@ -12,13 +12,14 @@
 
 <x-modal id="manual-line-modal" :title="__('Add manual item')">
     <div data-manual-line data-purities="{{ $purities->toJson() }}" class="flex flex-col gap-3">
-        <p class="form-help">{{ __('Not in stock. On a quotation it is added to stock when invoiced; on a delivery note, when the note is generated.') }}</p>
+        <p class="form-help" data-m-stock-help>{{ __('Not in stock. On a quotation it is added to stock when invoiced; on a delivery note, when the note is generated.') }}</p>
 
         <div>
             <label class="form-label" for="manual_kind">{{ __('Type') }}</label>
             <select id="manual_kind" class="input-field" data-no-select2 data-m="kind">
                 <option value="jewellery_item">{{ __('Jewellery') }}</option>
                 <option value="loose_stone">{{ __('Loose stone') }}</option>
+                <option value="custom">{{ __('Custom item / charge') }}</option>
             </select>
         </div>
         <div>
@@ -99,6 +100,17 @@
             <div>
                 <label class="form-label" for="manual_size">{{ __('Size') }}</label>
                 <input id="manual_size" type="text" maxlength="40" class="input-field" data-m="dimension">
+            </div>
+        </div>
+
+        <div data-m-section="custom" class="grid grid-cols-2 gap-3" hidden>
+            <div>
+                <label class="form-label" for="manual_custom_price">{{ __('Price') }} *</label>
+                <input id="manual_custom_price" type="number" step="0.01" min="0.01" class="input-field" data-m="custom_price">
+            </div>
+            <div>
+                <label class="form-label" for="manual_custom_qty">{{ __('Qty') }}</label>
+                <input id="manual_custom_qty" type="number" step="1" min="1" class="input-field" data-m="custom_qty" placeholder="1">
             </div>
         </div>
 

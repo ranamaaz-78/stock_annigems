@@ -43,6 +43,15 @@ trait ValidatesQuotationWorkspace
 
             $type = (string) ($line['line_type'] ?? '');
 
+            // A custom line is only a name and a price.
+            if ($type === LineType::CUSTOM->value) {
+                unset($lines[$index]['is_manual']);
+                $lines[$index]['jewellery_item_id'] = null;
+                $lines[$index]['stone_id'] = null;
+
+                continue;
+            }
+
             // A manual line points at no stock record.
             if (filter_var($line['is_manual'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 $lines[$index]['is_manual'] = true;
@@ -79,7 +88,7 @@ trait ValidatesQuotationWorkspace
      */
     protected function workspaceRules(): array
     {
-        return array_merge($this->baseWorkspaceRules(), $this->manualLineRules());
+        return array_merge($this->baseWorkspaceRules(), $this->manualLineRules(), $this->customLineRules());
     }
 
     /**
@@ -146,6 +155,35 @@ trait ValidatesQuotationWorkspace
                     $rules["{$key}.weight_grams"] = ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:9999999'];
                 }
             }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * A custom line needs a name and a price; the same permission as a manual line.
+     *
+     * @return array<string, mixed>
+     */
+    private function customLineRules(): array
+    {
+        $rules = [];
+        $allowed = $this->user()?->hasPermission('pos.custom_item') ?? false;
+
+        foreach ((array) $this->input('lines', []) as $i => $line) {
+            if (! is_array($line) || ($line['line_type'] ?? '') !== LineType::CUSTOM->value) {
+                continue;
+            }
+
+            if (! $allowed) {
+                $rules["lines.{$i}.line_type"] = [Rule::notIn([LineType::CUSTOM->value])];
+
+                continue;
+            }
+
+            $rules["lines.{$i}.name_snapshot"] = ['required', 'string', 'max:150'];
+            $rules["lines.{$i}.price_per_piece"] = ['required', 'numeric', 'gt:0', 'max:99999999'];
+            $rules["lines.{$i}.quantity"] = ['required', 'integer', 'min:1', 'max:9999'];
         }
 
         return $rules;
@@ -246,6 +284,7 @@ trait ValidatesQuotationWorkspace
             'lines.min' => __('Add at least one item to the quotation.'),
             'walkin_name.required_without_all' => __('Select a customer or enter a walk-in name and phone.'),
             'lines.*.is_manual.declined' => __('You are not allowed to add manual items here.'),
+            'lines.*.line_type.not_in' => __('You are not allowed to add custom items.'),
             'walkin_phone.required_without_all' => __('Enter the walk-in customer phone.'),
             'walkin_phone.regex' => __('Enter a valid phone number.'),
             'walkin_email.email' => __('Enter a valid email address.'),

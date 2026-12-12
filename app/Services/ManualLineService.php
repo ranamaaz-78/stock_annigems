@@ -53,6 +53,42 @@ class ManualLineService
     }
 
     /**
+     * A custom line (making charge, stone setting and the like).
+     *
+     * @param  array<string, mixed>  $line  Validated request line
+     * @return array<string, mixed>
+     */
+    public function hydrateCustom(array $line): array
+    {
+        return [
+            'line_type' => LineType::CUSTOM->value,
+            'jewellery_item_id' => null,
+            'stone_id' => null,
+            'item_code_snapshot' => JewelleryStoneAllocationService::MANUAL_CODE,
+            'name_snapshot' => trim((string) ($line['name_snapshot'] ?? '')),
+            'quantity' => max(1, (int) ($line['quantity'] ?? 1)),
+            'price_per_piece' => $line['price_per_piece'] ?? '0.00',
+            'stones' => [],
+        ];
+    }
+
+    /**
+     * The editable custom line from a saved row of any document.
+     *
+     * @return array<string, mixed>
+     */
+    public function customPayload(Model $item): array
+    {
+        $quantity = max(1, (int) $item->quantity);
+
+        return $this->hydrateCustom([
+            'name_snapshot' => $item->name_snapshot,
+            'quantity' => $quantity,
+            'price_per_piece' => number_format((float) $item->line_total / $quantity, 2, '.', ''),
+        ]);
+    }
+
+    /**
      * The editable line the POS and quotation form load from a saved row.
      *
      * @return array<string, mixed>

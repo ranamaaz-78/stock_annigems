@@ -360,6 +360,10 @@ class InvoiceConversionService
             $lineNum = $index + 1;
             $code = $line->item_code_snapshot;
 
+            if (! $line->line_type->movesStock()) {
+                continue;
+            }
+
             if ($line->line_type === LineType::JEWELLERY_ITEM) {
                 $item = JewelleryItem::query()
                     ->where('branch_id', $actor->branch_id)
@@ -472,6 +476,10 @@ class InvoiceConversionService
      */
     private function applyStockMovement(QuotationItem $line, Invoice $invoice, User $actor, Quotation $quotation): void
     {
+        if (! $line->line_type->movesStock()) {
+            return;
+        }
+
         if ($line->line_type === LineType::JEWELLERY_ITEM) {
             $item = JewelleryItem::query()->lockForUpdate()->findOrFail($line->jewellery_item_id);
             $this->jewelleryItemService->markSold($item, $invoice, $actor);
@@ -596,6 +604,10 @@ class InvoiceConversionService
     private function applyStockFromHydratedLine(array $line, Invoice $invoice, User $actor): void
     {
         $lineType = LineType::from((string) $line['line_type']);
+
+        if (! $lineType->movesStock()) {
+            return;
+        }
 
         if ($lineType === LineType::JEWELLERY_ITEM) {
             $item = JewelleryItem::query()->lockForUpdate()->findOrFail($line['jewellery_item_id']);

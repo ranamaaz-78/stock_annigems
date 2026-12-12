@@ -18,6 +18,23 @@ export function money(value) {
  * @returns {object}
  */
 export function calculateLine(line, stones = []) {
+    // A custom line is a typed price times a quantity, nothing else.
+    if (line.line_type === 'custom') {
+        const quantity = Math.max(1, parseInt(line.quantity, 10) || 1);
+
+        return {
+            ...line,
+            quantity,
+            gold_rate_applied: '0.00',
+            gold_value: '0.00',
+            making_charge_type: 'none',
+            making_charge_value: '0.00',
+            making_charges: '0.00',
+            stone_value: '0.00',
+            line_total: money(money(line.price_per_piece ?? 0) * quantity).toFixed(2),
+        };
+    }
+
     if (line.line_type === 'loose_stone') {
         let quantity = Math.max(1, parseInt(line.quantity, 10) || 1);
         const pricePerPiece = money(line.price_per_piece ?? 0);

@@ -531,8 +531,8 @@ class DeliveryNoteService
      */
     private function takeStockOut(array $line, DeliveryNote $note, User $actor): void
     {
-        // A manual line holds no stock until it is invoiced.
-        if (ManualLineService::isUnresolved($line)) {
+        // A manual line holds no stock until it is invoiced; a custom line never does.
+        if (! LineType::from((string) $line['line_type'])->movesStock() || ManualLineService::isUnresolved($line)) {
             return;
         }
 
@@ -573,6 +573,10 @@ class DeliveryNoteService
      */
     private function markSold(DeliveryNoteItem $line, Invoice $invoice, DeliveryNote $note, User $actor): void
     {
+        if (! $line->line_type->movesStock()) {
+            return;
+        }
+
         if ($line->line_type === LineType::JEWELLERY_ITEM) {
             $item = JewelleryItem::query()->lockForUpdate()->findOrFail($line->jewellery_item_id);
             $this->jewelleryItemService->markSold($item, $invoice, $actor);

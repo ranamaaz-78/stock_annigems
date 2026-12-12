@@ -326,7 +326,7 @@
                         </div>
                         <p data-scan-error class="form-error is-hidden"></p>
                         @if(auth()->user()->hasPermission('pos.custom_item'))
-                            <div data-kind-only="quotation delivery_note">
+                            <div data-kind-only="quotation delivery_note invoice">
                                 <x-btn type="button" variant="secondary" data-modal-open="manual-line-modal">{{ __('Add manual item') }}</x-btn>
                             </div>
                         @endif

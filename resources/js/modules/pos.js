@@ -461,6 +461,10 @@ export function bindPos() {
      * @returns {string}
      */
     function stockCell(line, index) {
+        if (line.line_type === 'custom') {
+            return '<span class="pos-stock__note">—</span>';
+        }
+
         if (line.is_manual) {
             return '<span class="pos-stock__note">' + t('Not in stock') + '</span>';
         }
@@ -560,6 +564,7 @@ export function bindPos() {
 
         els.lines.innerHTML = state.lines.map((line, index) => {
             const isJewellery = line.line_type === 'jewellery_item';
+            const isCustom = line.line_type === 'custom';
             const weight = Number(line.net_weight_snapshot);
             const soldGrams = parseFloat(line.weight_grams) || 0;
             const weightLabel = !isJewellery && line.weighed && soldGrams > 0
@@ -626,7 +631,9 @@ export function bindPos() {
                 })
                 : '<span class="pos-line__weight">—</span>';
 
-            const meta = isJewellery
+            const meta = isCustom
+                ? t('Custom item')
+                : isJewellery
                 ? [line.purity_snapshot, line.metal_snapshot, isFixed ? t('Fixed price') : 'Jewellery'].filter(Boolean).join(' · ')
                 : [line.category_snapshot, t('Loose stone')].filter(Boolean).join(' · ');
 
@@ -635,10 +642,10 @@ export function bindPos() {
             return `<div class="pos-line" data-line-index="${index}">
                 <span class="pos-line__n">${index + 1}</span>
                 <div class="pos-line__desc">
-                    <span class="pos-thumb" aria-hidden="true"><span class="material-symbols-outlined icon icon--sm">${isJewellery ? 'diamond' : 'grain'}</span></span>
+                    <span class="pos-thumb" aria-hidden="true"><span class="material-symbols-outlined icon icon--sm">${isCustom ? 'sell' : isJewellery ? 'diamond' : 'grain'}</span></span>
                     <div>
                         <p class="pos-line__name">${escapeHtml(line.name_snapshot)}</p>
-                        <p class="pos-line__meta"><span class="pos-line__code">${escapeHtml(line.item_code_snapshot)}</span><span>|</span>${escapeHtml(metaText)}</p>
+                        <p class="pos-line__meta">${isCustom ? '' : `<span class="pos-line__code">${escapeHtml(line.item_code_snapshot)}</span><span>|</span>`}${escapeHtml(metaText)}</p>
                         ${!isJewellery && (line.details || []).length
                             ? `<p class="pos-line__badges">${line.details.map((d) => `<span class="pos-line__badge">${escapeHtml(d)}</span>`).join('')}</p>`
                             : ''}
@@ -716,7 +723,7 @@ export function bindPos() {
                 const line = state.lines[parseInt(input.dataset.line, 10)];
                 const amount = Number(input.value) || 0;
 
-                if (line.line_type === 'loose_stone') {
+                if (line.line_type === 'loose_stone' || line.line_type === 'custom') {
                     line.price_per_piece = amount;
                 } else if (line.pricing_mode === 'fixed') {
                     line.fixed_price = amount;
@@ -767,10 +774,13 @@ export function bindPos() {
     function itemsSummary() {
         let pieces = 0;
         let stones = 0;
+        let charges = 0;
         let grams = 0;
         let carats = 0;
         state.lines.forEach((line) => {
-            if (line.line_type === 'jewellery_item') {
+            if (line.line_type === 'custom') {
+                charges += 1;
+            } else if (line.line_type === 'jewellery_item') {
                 pieces += 1;
             } else if (line.weighed) {
                 if (line.unit === 'ct') {
@@ -791,6 +801,7 @@ export function bindPos() {
             stones ? `${stones} ${stones === 1 ? 'stone' : 'stones'}` : null,
             grams > 0 ? t(':grams g of stone', { grams: formatGrams(grams) }) : null,
             carats > 0 ? t(':carats ct of stone', { carats: formatGrams(carats) }) : null,
+            charges ? `${charges} ${charges === 1 ? t('custom item') : t('custom items')}` : null,
         ].filter(Boolean).join(' · ') || `${state.lines.length} ${state.lines.length === 1 ? 'line' : 'lines'}`;
     }
 
@@ -1092,6 +1103,15 @@ export function bindPos() {
      * @returns {object}
      */
     function serializeLine(line) {
+        if (line.line_type === 'custom') {
+            return {
+                line_type: line.line_type,
+                name_snapshot: line.name_snapshot,
+                quantity: line.quantity,
+                price_per_piece: line.price_per_piece,
+            };
+        }
+
         // Typed-in line: the server rebuilds it from these, not from a stock record.
         if (line.is_manual) {
             return {
@@ -1373,7 +1393,7 @@ export function bindPos() {
      * @param {HTMLButtonElement} button
      */
     async function generatePerforma(button) {
-        if (!validateTicket() || hasManualLines()) return;
+        if (!validateTicket() || hasManualLines() || hasCustomLines()) return;
         // An edited performa may keep only its locked (paid or returned) lines.
         if (!state.lines.length && !(editing && editing.locked.length)) {
             window.AnnigemsAlert?.notifyError(t('Add at least one item to the performa.'));
@@ -1805,6 +1825,7 @@ export function bindPos() {
 
     bindManualLine({
         rateMap: config.rateMap,
+        stockKinds: () => documentKind !== 'invoice',
         onAdd: (line) => {
             state.lines.push(line);
             render();
@@ -1997,6 +2018,19 @@ export function bindPos() {
     }
 
     /**
+     * A performa lends goods out, so it takes no custom charges.
+     *
+     * @returns {boolean}
+     */
+    function hasCustomLines() {
+        if (!state.lines.some((line) => line.line_type === 'custom')) return false;
+
+        window.AnnigemsAlert?.notifyError(t('Custom items cannot go on a performa.'));
+
+        return true;
+    }
+
+    /**
      * The customer is filled in and every line is complete.
      *
      * @returns {boolean}
@@ -2036,7 +2070,7 @@ export function bindPos() {
      * @returns {number}
      */
     function clampStoneQuantity(line, value) {
-        if (line.is_manual) return Math.max(1, parseInt(value, 10) || 1);
+        if (line.is_manual || line.line_type === 'custom') return Math.max(1, parseInt(value, 10) || 1);
 
         const max = stoneOnHand(line.stone_id, line.available_quantity);
         let qty = Math.max(1, parseInt(value, 10) || 1);

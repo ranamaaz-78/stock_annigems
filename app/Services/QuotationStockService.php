@@ -38,8 +38,8 @@ class QuotationStockService
         foreach ($lines as $line) {
             $type = LineType::from((string) $line['line_type']);
 
-            // A manual line holds no stock until it is invoiced.
-            if (ManualLineService::isUnresolved($line)) {
+            // A manual line holds no stock until it is invoiced; a custom line never does.
+            if (! $type->movesStock() || ManualLineService::isUnresolved($line)) {
                 continue;
             }
 

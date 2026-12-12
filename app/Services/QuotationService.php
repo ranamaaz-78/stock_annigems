@@ -105,6 +105,10 @@ class QuotationService
         $quotation = $this->loadDetail($quotation);
 
         $lines = $quotation->items->map(function (QuotationItem $item): array {
+            if ($item->line_type === LineType::CUSTOM) {
+                return ['id' => $item->id] + app(ManualLineService::class)->customPayload($item);
+            }
+
             if (ManualLineService::isUnresolved($item)) {
                 return app(ManualLineService::class)->toPayload($item);
             }
@@ -213,7 +217,7 @@ class QuotationService
         // Descriptive fields (names, purity, weights, stone carats) are rebuilt
         // from the live records before any maths runs — the browser only gets to
         // choose rates and quantities.
-        $lines = $this->lookupService->hydrateLines($data['lines'] ?? [], $actor, $allowManual);
+        $lines = $this->lookupService->hydrateLines($data['lines'] ?? [], $actor, $allowManual, true);
 
         $recalculated = $this->pricing->recalculate(
             $lines,
@@ -442,8 +446,8 @@ class QuotationService
             $lineNum = $index + 1;
             $type = LineType::from((string) $line['line_type']);
 
-            // Not in stock yet, so there is nothing to check.
-            if (ManualLineService::isUnresolved($line)) {
+            // Not in stock (yet, or ever), so there is nothing to check.
+            if (! $type->movesStock() || ManualLineService::isUnresolved($line)) {
                 continue;
             }
 

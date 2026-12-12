@@ -122,6 +122,12 @@ class PosDocumentLoader
 
         foreach ($items as $item) {
             // No stock record to rebuild from: the row itself is the source.
+            if ($item->line_type === LineType::CUSTOM) {
+                $lines[] = app(ManualLineService::class)->customPayload($item);
+
+                continue;
+            }
+
             if (ManualLineService::isUnresolved($item)) {
                 $lines[] = app(ManualLineService::class)->toPayload($item);
 

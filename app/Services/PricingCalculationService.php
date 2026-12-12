@@ -28,6 +28,23 @@ class PricingCalculationService
     {
         $lineType = LineType::from((string) ($line['line_type'] ?? LineType::JEWELLERY_ITEM->value));
 
+        // A custom line is a typed price times a quantity, nothing else.
+        if ($lineType === LineType::CUSTOM) {
+            $quantity = max(1, (int) ($line['quantity'] ?? 1));
+            $price = $this->money($line['price_per_piece'] ?? 0);
+
+            return array_merge($line, [
+                'quantity' => $quantity,
+                'gold_rate_applied' => '0.00',
+                'gold_value' => '0.00',
+                'making_charge_type' => MakingChargeType::NONE->value,
+                'making_charge_value' => '0.00',
+                'making_charges' => '0.00',
+                'stone_value' => '0.00',
+                'line_total' => $this->formatMoney(round($price * $quantity, 2)),
+            ]);
+        }
+
         if ($lineType === LineType::LOOSE_STONE) {
             $quantity = max(1, (int) ($line['quantity'] ?? 1));
             $pricePerPiece = $this->money($line['price_per_piece'] ?? $line['stone_unit_price'] ?? 0);

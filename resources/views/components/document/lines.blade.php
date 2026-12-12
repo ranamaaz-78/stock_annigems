@@ -29,6 +29,7 @@
         @foreach($items as $item)
             @php
                 $isLooseStone = $item->line_type === \App\Enums\LineType::LOOSE_STONE;
+                $isCustom = $item->line_type === \App\Enums\LineType::CUSTOM;
                 // A per-gram stone line is sold by weight: grams and a rate per gram.
                 $stoneGrams = $isLooseStone ? (float) ($item->weight_grams ?? 0) : 0.0;
                 $isGramLine = $stoneGrams > 0;
@@ -42,9 +43,11 @@
             @endphp
             <tr>
                 <td>
-                    <span class="sheet-table__code">{{ $item->item_code_snapshot }}</span>
+                    @unless($isCustom)<span class="sheet-table__code">{{ $item->item_code_snapshot }}</span>@endunless
                     <span class="sheet-table__name">{{ $item->name_snapshot }}</span>
-                    @if($isGramLine)
+                    @if($isCustom)
+                        <span class="sheet-table__sub">{{ __('Custom item') }}@if($item->quantity > 1) · {{ $item->quantity }} × {{ setting_amount((float) $item->line_total / $item->quantity) }}@endif</span>
+                    @elseif($isGramLine)
                         <span class="sheet-table__sub">{{ __('Loose stone') }} · {{ $gramsText }} × {{ setting_amount($gramRate) }} {{ $measureUnit === 'ct' ? __('per ct') : __('per g') }}</span>
                     @elseif($isLooseStone)
                         <span class="sheet-table__sub">{{ __('Loose stone') }} · {{ $item->quantity }} {{ $item->quantity == 1 ? __('pc') : __('pcs') }}</span>
@@ -74,14 +77,14 @@
                 </td>
                 @if($split)
                     <td class="sheet-table__num">{{ $weight ?? '—' }}</td>
-                    <td class="sheet-table__num">{{ $isLooseStone ? '—' : setting_amount($item->gold_value) }}</td>
+                    <td class="sheet-table__num">{{ $isLooseStone || $isCustom ? '—' : setting_amount($item->gold_value) }}</td>
                     <td class="sheet-table__num">{{ $isLooseStone || (float) $item->stone_value > 0 ? setting_amount($item->stone_value) : '—' }}</td>
                     <td class="sheet-table__num">{{ (float) $item->making_charges > 0 ? setting_amount($item->making_charges) : '—' }}</td>
                 @else
                     <td class="sheet-table__num">
-                        {{ $isGramLine ? $gramsText : ($isLooseStone ? $item->quantity.($item->quantity == 1 ? ' '.__('pc') : ' '.__('pcs')) : '1 '.__('pc').($weight ? ' · '.$weight : '')) }}
+                        {{ $isCustom ? $item->quantity : ($isGramLine ? $gramsText : ($isLooseStone ? $item->quantity.($item->quantity == 1 ? ' '.__('pc') : ' '.__('pcs')) : '1 '.__('pc').($weight ? ' · '.$weight : ''))) }}
                     </td>
-                    <td class="sheet-table__num">{{ setting_amount($isGramLine ? $gramRate : ($isLooseStone && $item->quantity > 0 ? (float) $item->line_total / $item->quantity : $item->line_total)) }}</td>
+                    <td class="sheet-table__num">{{ setting_amount($isGramLine ? $gramRate : (($isLooseStone || $isCustom) && $item->quantity > 0 ? (float) $item->line_total / $item->quantity : $item->line_total)) }}</td>
                 @endif
                 <td class="sheet-table__total">{{ setting_amount($item->line_total) }}</td>
             </tr>

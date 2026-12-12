@@ -271,6 +271,8 @@ export function bindQuotationForm() {
      * @returns {string}
      */
     function lineMeta(line) {
+        if (line.line_type === 'custom') return t('Custom item');
+
         const bits = [];
 
         if (line.is_manual) bits.push(t('Not in stock'));
@@ -309,7 +311,8 @@ export function bindQuotationForm() {
 
         els.lines.innerHTML = state.lines.map((line, index) => {
             const isJewellery = line.line_type === 'jewellery_item';
-            const thumbIcon = isJewellery ? 'diamond' : 'package_2';
+            const isCustom = line.line_type === 'custom';
+            const thumbIcon = isCustom ? 'sell' : isJewellery ? 'diamond' : 'package_2';
 
             const stonesHtml = isJewellery && line.pricing_mode !== 'fixed' && line.stones?.length
                 ? `<div class="sale-line__stones">
@@ -338,7 +341,7 @@ export function bindQuotationForm() {
                 ${line.weighed
                     ? field(line.unit === 'ct' ? t('Carats') : t('Grams'), `<input type="number" min="0.001" step="0.001" class="input-field" data-field="weight_grams" data-line="${index}" value="${escapeHtml(line.weight_grams || '')}" />`)
                     : field('Qty', `<input type="number" min="1" step="1" class="input-field" data-field="quantity" data-line="${index}" value="${escapeHtml(line.quantity)}" />`)}
-                ${field(line.weighed ? (line.unit === 'ct' ? t('Rate per carat') : t('Rate per gram')) : 'Price / pc', `<input type="number" step="0.01" min="0" class="input-field" data-field="price_per_piece" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.price_per_piece))}" placeholder="0.00" />`)}`;
+                ${field(line.weighed ? (line.unit === 'ct' ? t('Rate per carat') : t('Rate per gram')) : isCustom ? t('Price') : 'Price / pc', `<input type="number" step="0.01" min="0" class="input-field" data-field="price_per_piece" data-line="${index}" value="${escapeHtml(amountOrEmpty(line.price_per_piece))}" placeholder="0.00" />`)}`;
 
             return `<div class="sale-line" data-line-index="${index}">
                 <div class="sale-line__thumb" aria-hidden="true">
@@ -348,7 +351,7 @@ export function bindQuotationForm() {
                     <div class="sale-line__header">
                         <div class="sale-line__identity">
                             <p class="sale-line__name">${escapeHtml(line.name_snapshot)}</p>
-                            <p class="sale-line__code">${escapeHtml(line.item_code_snapshot)}</p>
+                            ${isCustom ? '' : `<p class="sale-line__code">${escapeHtml(line.item_code_snapshot)}</p>`}
                             <p class="sale-line__meta">${lineMeta(line)}</p>
                         </div>
                         <div class="sale-line__end">
@@ -496,6 +499,15 @@ export function bindQuotationForm() {
      * @returns {object}
      */
     function serializeLine(line) {
+        if (line.line_type === 'custom') {
+            return {
+                line_type: line.line_type,
+                name_snapshot: line.name_snapshot,
+                quantity: line.quantity,
+                price_per_piece: line.price_per_piece,
+            };
+        }
+
         // Typed-in line: the server rebuilds it from these, not from a stock record.
         if (line.is_manual) {
             return {

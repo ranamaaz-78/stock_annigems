@@ -117,7 +117,7 @@ export function askManualStock({ lines, canCreate, currency = '', onDone }) {
  * @param {object} [options.rateMap] Today's gold rate per purity id.
  * @param {(line: object) => void} options.onAdd
  */
-export function bindManualLine({ rateMap = {}, onAdd }) {
+export function bindManualLine({ rateMap = {}, onAdd, stockKinds = () => true }) {
     const root = document.querySelector('[data-manual-line]');
     if (!root) return;
 
@@ -137,7 +137,22 @@ export function bindManualLine({ rateMap = {}, onAdd }) {
             section.hidden = section.dataset.mSection !== kind;
         });
         root.querySelector('[data-m-fixed]').hidden = field('pricing_mode').value !== 'fixed';
+        root.querySelector('[data-m-stock-help]').hidden = kind === 'custom';
     };
+
+    // An invoice sells from stock, so only a custom charge can be typed on it.
+    document.querySelectorAll('[data-modal-open="manual-line-modal"]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const allowStock = stockKinds();
+            [...field('kind').options].forEach((option) => {
+                option.hidden = !allowStock && option.value !== 'custom';
+                option.disabled = option.hidden;
+            });
+            if (!allowStock) field('kind').value = 'custom';
+            error.classList.add('is-hidden');
+            sync();
+        });
+    });
 
     field('kind').addEventListener('change', sync);
     field('pricing_mode').addEventListener('change', sync);
@@ -161,7 +176,8 @@ export function bindManualLine({ rateMap = {}, onAdd }) {
     });
 
     root.querySelector('[data-m-save]').addEventListener('click', () => {
-        const line = field('kind').value === 'jewellery_item' ? jewelleryLine() : stoneLine();
+        const builders = { jewellery_item: jewelleryLine, loose_stone: stoneLine, custom: customLine };
+        const line = builders[field('kind').value]();
         error.classList.toggle('is-hidden', Boolean(line));
         if (!line) return;
 
@@ -233,6 +249,24 @@ export function bindManualLine({ rateMap = {}, onAdd }) {
                 quantity: stone.quantity,
                 price_per_piece: stone.price,
             })),
+        };
+    }
+
+    function customLine() {
+        const name = value('name');
+        const price = parseFloat(value('custom_price')) || 0;
+        const quantity = value('custom_qty') === '' ? 1 : Number(value('custom_qty'));
+        if (!name || price <= 0 || !Number.isInteger(quantity) || quantity < 1) return null;
+
+        return {
+            line_type: 'custom',
+            jewellery_item_id: null,
+            stone_id: null,
+            item_code_snapshot: 'MANUAL',
+            name_snapshot: name,
+            quantity,
+            price_per_piece: price.toFixed(2),
+            stones: [],
         };
     }
 

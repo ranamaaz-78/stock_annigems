@@ -248,6 +248,85 @@ class ManualLineTest extends TestCase
         $this->assertSame(0, DeliveryNote::query()->withoutGlobalScopes()->count());
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function customLine(string $name, string $price, int $quantity = 1): array
+    {
+        return [
+            'line_type' => LineType::CUSTOM->value,
+            'name_snapshot' => $name,
+            'quantity' => $quantity,
+            'price_per_piece' => $price,
+        ];
+    }
+
+    public function test_custom_lines_are_charges_that_convert_without_stock(): void
+    {
+        $admin = $this->admin();
+        $quotation = $this->quotation($admin, [
+            $this->customLine('Making charge', '120'),
+            $this->customLine('Stone setting', '25', 2),
+        ]);
+
+        $this->assertSame('170.00', (string) $quotation->grand_total);
+        $this->assertSame('0.00', (string) $quotation->items[1]->stone_value);
+
+        $payload = app(QuotationService::class)->toPayload($quotation);
+        $this->assertSame('25.00', $payload['lines'][1]['price_per_piece']);
+        $this->actingAs($admin)
+            ->putJson(route('branch.quotations.update', $quotation), $this->payload($payload['lines']))
+            ->assertOk();
+        $this->actingAs($admin)->get(route('branch.quotations.show', $quotation))->assertOk()->assertSee('Stone setting');
+        $this->actingAs($admin)->get(route('branch.quotations.edit', $quotation))->assertOk();
+
+        $this->actingAs($admin)->post(route('branch.quotations.convert', $quotation), ['payment_status' => 'pending'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $invoice = Invoice::query()->withoutGlobalScopes()->with('items')->firstOrFail();
+        $this->assertSame('170.00', (string) $invoice->grand_total);
+        $this->assertSame(0, StoneStockMovement::query()->withoutGlobalScopes()->count());
+        $this->actingAs($admin)->get(route('branch.invoices.show', $invoice))->assertOk()->assertSee('Making charge');
+    }
+
+    public function test_custom_line_on_delivery_note_and_direct_invoice_survives_editing(): void
+    {
+        $admin = $this->admin();
+
+        $note = $this->note($admin, [$this->customLine('Polishing', '40')]);
+        $lines = app(PosDocumentLoader::class)->deliveryNote($note)['lines'];
+        $this->assertSame('Polishing', $lines[0]['name_snapshot']);
+        $this->actingAs($admin)->post(route('branch.delivery-notes.convert', $note), ['payment_status' => 'pending'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->actingAs($admin)
+            ->postJson(route('branch.quotations.invoice'), $this->payload([$this->customLine('Engraving', '15', 3)]) + ['payment_status' => 'pending'])
+            ->assertOk();
+
+        $invoice = Invoice::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+        $lines = app(PosDocumentLoader::class)->invoice($invoice)['lines'];
+        $this->assertCount(1, $lines);
+        $this->actingAs($admin)
+            ->putJson(route('branch.invoices.update', $invoice), $this->payload($lines) + ['payment_status' => 'pending'])
+            ->assertOk();
+        $this->assertSame('45.00', (string) $invoice->fresh()->grand_total);
+    }
+
+    public function test_custom_lines_need_a_name_and_price_and_stay_off_performas(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->postJson(route('branch.quotations.store'), $this->payload([$this->customLine('', '0')]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.name_snapshot', 'lines.0.price_per_piece']);
+
+        $this->actingAs($admin)
+            ->postJson(route('branch.performas.store'), $this->payload([$this->customLine('Making', '10')]) + ['performa_date' => now()->toDateString()])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['lines.0.line_type']);
+    }
+
     public function test_cashier_may_add_a_manual_line_but_not_create_stock(): void
     {
         $admin = $this->admin();

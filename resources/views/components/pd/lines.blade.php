@@ -24,6 +24,7 @@
 
     $rows = collect($items)->map(function ($item) use ($lots) {
         $loose = $item->line_type === \App\Enums\LineType::LOOSE_STONE;
+        $custom = $item->line_type === \App\Enums\LineType::CUSTOM;
         $grams = $loose ? (float) ($item->weight_grams ?? 0) : 0.0;
         // A weighed lot is sold by the carat or the gram: say which.
         $manualUnit = ($item->manual_details['pricing_mode'] ?? null) === 'per_carat' ? 'ct' : 'g';
@@ -33,7 +34,11 @@
         $goldRate = (float) $item->gold_rate_applied;
         $metal = trim(($item->purity_snapshot ?? '').' '.($item->metal_snapshot ?? ''));
 
-        if ($grams > 0) {
+        if ($custom) {
+            $qty = (string) $item->quantity;
+            $price = (float) $item->line_total / max(1, (int) $item->quantity);
+            $detail = null;
+        } elseif ($grams > 0) {
             $qty = $gramText;
             $price = (float) $item->stone_value / $grams;
             $detail = null;

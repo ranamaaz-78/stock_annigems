@@ -77,7 +77,7 @@ class StorePerformaRequest extends FormRequest
             'recargo_rate_uuid' => ['nullable', 'uuid', Rule::exists('tax_rates', 'uuid')->where('kind', 'recargo')->whereNull('deleted_at')],
             'notes' => ['nullable', 'string', 'max:5000'],
             'lines' => ['required', 'array', 'min:1'],
-            'lines.*.line_type' => ['required', Rule::enum(LineType::class)],
+            'lines.*.line_type' => ['required', Rule::enum(LineType::class)->except([LineType::CUSTOM])],
             'lines.*.jewellery_item_id' => [
                 'exclude_unless:lines.*.line_type,'.LineType::JEWELLERY_ITEM->value,
                 'required',
